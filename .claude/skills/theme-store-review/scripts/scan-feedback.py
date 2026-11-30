@@ -265,7 +265,8 @@ def check_menu(t: Theme, n: int):
     if not hits:
         return report("SF-MENU-01", "FAIL", "No menu snippet loops 2+ nested levels of `.links`.")
     report("SF-MENU-01", "MANUAL",
-           "Nested levels are rendered. Verify mobile level-2/3 panels at 390px (full viewport, scroll, back/close).",
+           "Nested levels are rendered. Verify mobile level-2/3 panels at 390px (full viewport, scroll, back/close) "
+           "and TAP every level-2/3 leaf: it must navigate to its URL.",
            [t.rel(p) for p in hits])
 
 
@@ -582,6 +583,59 @@ def check_stock(t: Theme, n: int):
            "Untracked / continue-selling variants must not read 'Out of stock'.", fmt(t, hits, n))
 
 
+def check_tabs_default(t: Theme, n: int):
+    """SF-TABS-01: active tab taken from the URL without checking it matches a tab.
+
+    Bad:  assign current_handle = request.path | split: '/' | last
+          ... collections[current_handle]   (URL handle used unguarded)
+    Good: assign url_handle = request.path | split: '/' | last, and url_handle is
+          only promoted after `<x>.handle == url_handle` inside the block loop.
+    """
+    assign_rx = re.compile(r"assign\s+(\w+)\s*=\s*request\.path\b")
+    hits = []
+    for p in t.files(t.src / "sections", "*.liquid"):
+        text = t.clean(p)
+        for m in assign_rx.finditer(text):
+            var = m.group(1)
+            guarded = re.search(r"\.handle\s*==\s*" + var + r"\b", text)
+            used_raw = re.search(r"collections\[\s*" + var + r"\s*\]", text)
+            if used_raw or not guarded:
+                hits.append((p, line_of(text, m.start()),
+                             f"`{var}` comes from request.path and is used without matching it against a tab — "
+                             "fall back to the first tab when no tab matches"))
+    report("SF-TABS-01", "WARN" if hits else "PASS",
+           "Tabbed sections must default to the first tab on every page (incl. unrelated / empty collections).",
+           fmt(t, hits, n))
+
+
+def check_fixed_rows(t: Theme, n: int):
+    """SF-LAYOUT-01: grid tracks with a fixed height clip / overlap taller content.
+
+    Bad:  grid-auto-rows: calc(var(--xo-auto-row) * 1rem)   (a merchant "fixed row"
+          setting on a grid of product cards → rows 200px, cards 430px → overlap)
+    Good: grid-auto-rows: minmax(20rem, auto) — or no fixed track at all. A fixed
+          track is only fine for full-bleed image tiles whose content fits by design.
+    """
+    rows_rx = re.compile(r"grid-auto-rows\s*:\s*([^;]+);")
+    setting_rx = re.compile(r"id:\s*[\"'](fixed_row|auto_row|row_height)[\"']")
+    hits = []
+    for p in t.files(t.src, "*.scss"):
+        text = t.clean(p)
+        for m in rows_rx.finditer(text):
+            val = m.group(1)
+            if not re.search(r"minmax|(?<![\w-])auto(?![\w-])|min-content|max-content|fit-content|\dfr\b", val):
+                hits.append((p, line_of(text, m.start()),
+                             f"fixed grid row `{val.strip()}` — content taller than the track overlaps the next row/section"))
+    for p in t.files(t.src, "schema.js"):
+        text = t.clean(p)
+        for m in setting_rx.finditer(text):
+            hits.append((p, line_of(text, m.start()),
+                         f"merchant setting `{m.group(1)}` fixes the row height of a grid — cards can overflow it"))
+    report("SF-LAYOUT-01", "WARN" if hits else "PASS",
+           "Grid rows must grow with their content; also click every tab / filter / load-more at desktop + 390px.",
+           fmt(t, hits, n))
+
+
 def manual(sid: str, summary: str, hint_rx: str | None = None):
     def run(t: Theme, n: int):
         ev = []
@@ -595,6 +649,8 @@ CHECKS = [
     ("SF-FILTER-01", check_filter),
     ("SF-I18N-01", check_i18n),
     ("SF-MENU-01", check_menu),
+    ("SF-MENU-02", manual("SF-MENU-02", "Desktop dropdown: panel grows to the longest label; level 3 opens beside level 2 (left:100% on a relative level-2 li).",
+                          r"childlink\.links|grandchild")),
     ("SF-NEWSLETTER-01", check_newsletter),
     ("SF-PRODUCT-01", check_product_tax),
     ("SF-COLLECTION-01", check_unit_price),
@@ -609,6 +665,8 @@ CHECKS = [
     ("SF-A11Y-05", manual("SF-A11Y-05", "Measure pointer targets ≥24×24 at runtime (dots, swatches, ×, ±).")),
     ("SF-A11Y-06", manual("SF-A11Y-06", "Render h1–h6 side by side in every preset; each level must differ.")),
     ("SF-SECTION-01", check_section_limit),
+    ("SF-LAYOUT-01", check_fixed_rows),
+    ("SF-TABS-01", check_tabs_default),
     ("SF-RTE-02", check_list_align),
     ("SF-RTE-03", check_inline_links),
     ("SF-SETTINGS-01", check_demo_handles),

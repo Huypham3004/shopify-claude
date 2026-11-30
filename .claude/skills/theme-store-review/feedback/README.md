@@ -42,4 +42,5 @@ Rules:
 
 | Round | Raised on | Received | File | Bullets | Status on that theme |
 |---|---|---|---|---|---|
-| R1 | Folio | 2026-11-05 | `R1-2026-11-05-folio.md` | 26 | fixes applied, awaiting resubmission |
+| R1 | Folio | 2026-11-05 | `R1-2026-11-05-folio.md` | 26 | resubmitted → R2 |
+| R2 | Folio | 2026-11-17 | `R2-2026-11-17-folio.md` | 4 | MENU-01/02, LAYOUT-01, TABS-01 fixed; ASSET-01 deferred to build rework |

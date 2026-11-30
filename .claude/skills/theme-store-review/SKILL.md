@@ -42,7 +42,7 @@ It must contain `src/`. For SF-ASSET-01 the build output `shopify/assets` must b
 fresh. If `src/` is newer than `shopify/`, offer `npm run build` first (it does not touch `src/`).
 
 ### A2. Read the ledger
-Read `references/feedback-ledger.md` in full (~230 lines). Every item has a
+Read `references/feedback-ledger.md` in full (~250 lines). Every item has a
 **Requirement**, **How to verify** and a **Fix playbook** link.
 Items with several `Seen in` rounds are repeat offenders. Check those hardest.
 You don't need to read the `feedback/` round files here — the scanner covers them — unless
@@ -74,7 +74,7 @@ The scanner is a heuristic radar. False positives and negatives are expected. Fo
 - **MANUAL:** follow the ledger's *How to verify*. Read the code it points at. When the code alone can't settle the item, mark it **needs runtime**.
 
 ### A5. Runtime checks (only when a storefront is reachable)
-Most runtime items need a browser: SF-MENU-01, SF-NEWSLETTER-01, SF-A11Y-01/02/05, SF-CONTRAST-01, SF-VARIANT-01, SF-I18N-01 locale switch, SF-RTE-02/03.
+Most runtime items need a browser: SF-MENU-01/02, SF-LAYOUT-01, SF-TABS-01, SF-NEWSLETTER-01, SF-A11Y-01/02/05, SF-CONTRAST-01, SF-VARIANT-01, SF-I18N-01 locale switch, SF-RTE-02/03.
 - Use the Playwright MCP against a storefront preview URL the user gives you.
 - Dev stores are usually password-protected. Ask for the password or an unlocked tab. Never audit the `/password` splash page.
 - Mobile checks use a 390×844 viewport.

@@ -24,6 +24,7 @@ Sources:
 | Round | Theme | Date received | Raw feedback |
 |---|---|---|---|
 | R1 | Folio | 2026-11-05 | `../feedback/R1-2026-11-05-folio.md` |
+| R2 | Folio | 2026-11-17 | `../feedback/R2-2026-11-17-folio.md` (Stage 2 Lighthouse passed) |
 
 ---
 
@@ -50,11 +51,21 @@ Sources:
 - **Fix playbook:** `fixes/SF-I18N-01.md`
 
 ### SF-MENU-01 — Nested menus are usable at every level on mobile
-- **Seen in:** R1 Folio
+- **Seen in:** R1 Folio · R2 Folio (repeat — R1 fix incomplete)
 - **Check:** heuristic (3 levels rendered) + runtime
-- **Requirement:** Menus support 3 levels (`link.links` → `childlink.links`). The 2nd- and 3rd-level **mobile** panels must be responsive: full viewport, scrollable, not clipped or offset.
-- **How to verify:** On a 390px viewport, open a menu with 3 levels. Every panel must fill the screen, scroll on its own, and have working Back and Close buttons.
+- **Requirement:** Menus support 3 levels (`link.links` → `childlink.links`). The 2nd- and 3rd-level **mobile** panels must be responsive: full viewport, scrollable, not clipped or offset. **Every item must respond to a tap**: an item without children navigates to its `url`; an item with children opens its panel, and its own URL must still be reachable (link on the label, or a "View all" / parent link inside the child panel).
+- **Reviewer example (R2):** on mobile, the 2nd-level item `2nd Level Submenu (collection page)` did nothing when tapped and never navigated to its URL.
+- **How to verify:** On a 390px viewport, open a menu with 3 levels. Every panel must fill the screen, scroll on its own, and have working Back and Close buttons. Then **tap every leaf at level 2 and 3** and confirm navigation. Statically: in the mobile-menu snippet, every level's leaf branch renders an `<a href="{{ link.url }}">`; no `preventDefault` / `role=button` trigger swallows the tap on a link that has no children; no overlay (`::before`, transparent sibling panel) sits on top of the leaf.
 - **Fix playbook:** `fixes/SF-MENU-01.md`
+- Docs: https://shopify.dev/docs/themes/navigation-search/navigation
+
+### SF-MENU-02 — Desktop dropdowns fit their labels and open level 3 beside level 2
+- **Seen in:** R2 Folio
+- **Check:** heuristic + runtime
+- **Requirement:** On desktop, the dropdown panel grows to contain its longest label (text never runs past the panel background), and the 3rd-level flyout opens **beside** the 2nd-level panel (to the right, or the left near the viewport edge / in RTL), never stacked on top of it.
+- **Reviewer example (R2):** long menu labels extended past the white dropdown box; the 3rd-level submenu opened directly over the 2nd-level panel.
+- **How to verify:** Statically, in the desktop dropdown SCSS: the panel uses `width: max-content` / `min-width` (not a fixed `width` with `white-space: nowrap` items); the level-3 list is `position: absolute; top: 0; left: 100%` (inset-inline-start) relative to its **level-2 `<li>`**, which must be `position: relative`. Runtime: build a menu with a 40+ character label and 3 levels; hover/focus each level at 1280px and near the right edge.
+- **Fix playbook:** `fixes/SF-MENU-02.md`
 - Docs: https://shopify.dev/docs/themes/navigation-search/navigation
 
 ### SF-NEWSLETTER-01 — Newsletter email input validates
@@ -105,7 +116,7 @@ Sources:
 - **Fix playbook:** `fixes/SF-RTE-01.md`
 
 ### SF-ASSET-01 — No minified CSS/JS shipped (except third-party / ES6)
-- **Seen in:** R1 Folio
+- **Seen in:** R1 Folio · R2 Folio (repeat — `xo-webcomponents.min.css`, and any non-`.min` copy that is still single-line compressed, is not exempt). Folio: deferred to the build-system rework.
 - **Check:** static (on the built `shopify/assets`)
 - **Requirement:** Themes must not include minified `.css` or `.js`. Shopify minifies them itself. Exceptions are third-party libraries and ES6+ modules. Our own `xo-webcomponents.min.css` is **not** exempt and must ship unminified.
 - **How to verify:** No `*.min.css` in `assets/`. No theme-authored CSS/JS file whose lines run to thousands of characters (the vite `build.minify` output). `*.min.js` must be justified as ES6+/third-party.
@@ -163,6 +174,22 @@ Sources:
 - **Requirement:** Header and footer section schemas declare `"limit": 1`, so a merchant cannot add or activate two at once.
 - **How to verify:** Every header-type and footer-type section in the header/footer groups has `limit: 1`. If the theme ships **several** header variants (header, header-editorial, header-overlay…), each `limit: 1` still lets two different types coexist, so confirm in the editor that only one can be added. Otherwise restrict the extra variants with `enabled_on`/`disabled_on` or collapse them into one section with a style setting.
 - **Fix playbook:** `fixes/SF-SECTION-01.md`
+
+### SF-LAYOUT-01 — Section content never overflows onto the next section
+- **Seen in:** R2 Folio
+- **Check:** heuristic + runtime
+- **Requirement:** "Clear, organized page structure & flexible layouts that look intentional." A section's box must grow with its content in every state and under every merchant setting, including after AJAX swaps (collection tabs, filters, load more, variant change). Grid rows must never be shorter than their content. Content must never overlap the row or section below.
+- **Reviewer example (R2):** in `Featured products tabs`, switching collection tabs made product cards overflow the section height and cover the heading/body of the next section (`Read the portrait, layer by layer`). The screencast shows row 2 drawn over row 1 (rows ~200px, cards ~430px) — on the page with no tab click too.
+- **How to verify:** Statically, flag fixed grid tracks (`grid-auto-rows` / `grid-template-rows` with a plain length, no `minmax(…, auto)`) and merchant settings that fix a row height (`fixed_row`, `auto_row`); also swapped-content containers with a fixed `height` / `max-height`, or JS that locks an inline `style.height` during a fetch. Runtime: turn ON every layout setting the reviewer can reach (fixed row, masonry, columns), then on desktop and 390px click every tab and confirm rows and the next section move down instead of being covered.
+- **Fix playbook:** `fixes/SF-LAYOUT-01.md`
+
+### SF-TABS-01 — Tabbed sections always have a default active tab
+- **Seen in:** R2 Folio
+- **Check:** heuristic + runtime
+- **Requirement:** A tabbed section looks and behaves the same on every page it is placed on: the first tab is active by default and its content is shown, whatever the current URL, collection or data. Empty data shows a consistent empty state for the active tab, not a no-tab-selected placeholder grid.
+- **Reviewer example (R2):** `Featured products tabs` on `collection.json` had the first tab active on `/collections/theme-test-products` but no active tab and empty placeholder cards on `/collections/empty-collection`.
+- **How to verify:** Statically, flag sections that derive the active tab from `request.path` / the current page's handle instead of the first block. Runtime: put the section on the collection template and open a collection that matches none of the tabs, plus an empty collection.
+- **Fix playbook:** `fixes/SF-TABS-01.md`
 
 ### SF-RTE-02 — Lists keep markers next to text when alignment changes
 - **Seen in:** R1 Folio

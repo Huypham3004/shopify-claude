@@ -13,6 +13,12 @@ Each entry is one theme where this was fixed. On a theme built on the same base 
 are usually the same paths, so start from the newest entry; if the root cause differs, fix it
 from the recipe above and add a new entry.
 
+### Folio — R2 (2026-11-17) — not fixed yet
+
+- **Root cause:** The R1 fix was incomplete: `xo-webcomponents.min.css` still shipped, and the reviewer noted that a non-`.min` copy that is still single-line compressed is not exempt either.
+- **Fix:** Deferred to the build-system rework. Whatever ships must be readable, multi-line CSS — renaming the file is not enough.
+- **Verify:** `npm run build` then `scan-feedback.py --only SF-ASSET-01`; also open the shipped webcomponents CSS and confirm it is not one long line.
+
 ### Folio — R1 (2026-11-05)
 
 - **Root cause:** Vite minified theme CSS, and the webcomponents CSS shipped as `.min.css`.
