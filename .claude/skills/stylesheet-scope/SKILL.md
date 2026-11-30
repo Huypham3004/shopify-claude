@@ -25,6 +25,7 @@ This skill installs a Vite plugin that does the plumbing in the existing vite-xo
 1. vite-xotiny keeps generating `src/styles/global.scss` from every `*.global.scss`. The plugin writes `src/styles/global.shared.scss` = the same list **minus** the files it scopes, and `main.scss` imports the shared file instead. Nothing fights the generator.
 2. For each scoped file: prepend the basehtml abstracts (mixins/functions only, no CSS), compile with sass in `expanded` style by default (`cssStyle` in the config; the block must stay readable inside the liquid file, Shopify serves it compressed anyway), inject `{% stylesheet %}…{% endstylesheet %}` into the matching liquid under `shopify/` (before `{% schema %}` for sections, at the end for snippets). Idempotent: the old block is replaced, unchanged files are not rewritten, `--check` exits 1 if anything would change.
 3. Dev: it re-injects whenever vite-xotiny regenerates a liquid or a scss changes. Build: it runs at `buildStart` and `closeBundle`.
+   vite-xotiny writes the same `shopify/` liquids, non-atomically, and rewrites ALL of them at dev startup (and Rollup runs `buildStart` hooks in parallel). So the plugin never runs unguarded: every dev pass is debounced and serialized, every read is "settled" (two reads 80 ms apart must match and be non-empty), and every write is a compare-and-swap through a temp file + rename. A file still being written is skipped (`being rewritten by vite-xotiny` in the summary) and retried. Without this, reading a half-written liquid and writing it back truncated ~30 files on the first `npm run dev` (raw Liquid printed in the header, unstyled cards) — do not remove these guards when editing the plugin.
 4. `theme-config/stylesheet.config.json` says what to scope (`include`), what must stay in the shared file (`exclude`), and how to map a scss to liquids when the folder has several (`targets`).
 
 The one thing Shopify cannot know: HTML that arrives **after** the first render (quick view fetched with `?section_id=`, predictive search, product recommendations, cart drawer re-rendered via `?sections=`) is not in the initial render tree, so its `{% stylesheet %}` CSS is never on the page. Those files must stay in the shared CSS. `scripts/find-ajax-sections.mjs` finds them; being conservative here costs a few KB, missing one costs an unstyled quick view.
@@ -60,6 +61,8 @@ Report the table (raw / gzip / brotli, bytes per group, top files). This is the 
 6. `src/layout/theme.liquid`: move `{{ 'xo-webcomponents.min.css' | asset_url | stylesheet_tag }}` and `{% render 'vite-tag' with 'styles/main.scss' %}` **above** `{{ content_for_header }}` (Shopify's guidance: base stylesheets before the header tag so they download while sections render and get Early Hints). Keep `{% render 'scripts' %}` and settings adapters where they are.
 
 Show the user the diff of 2, 3 and 6 before writing; they are one-line changes but to shared files.
+
+A dev server that is already running keeps the OLD plugin code in memory (or none at all). After installing or updating the plugin, tell the user to stop `npm run dev` and start it again; never edit the plugin while their dev server is expected to keep running.
 
 ## Step 3 — Decide what stays shared
 
@@ -102,10 +105,20 @@ It only converts files that a section/snippet actually links; unlinked ones (dea
 node scripts/xo-stylesheet.mjs            # writes global.shared.scss, injects blocks
 node scripts/xo-stylesheet.mjs --check    # must print "--check: clean" on a second run
 node scripts/xo-stylesheet.mjs --report   # per-file bytes and which liquid each went to
-npx vite build                            # styles.css = shared only now
+npm run build                             # styles.css = shared only now (NOT bare `npx vite build`, see below)
 npx shopify theme check --path=shopify    # {% stylesheet %} is a known tag; no new offenses expected
 node .claude/skills/stylesheet-scope/scripts/css-composition.mjs   # the "after" number
 ```
+
+Always build through the theme's own `build` script. On vite-xotiny themes it is `vite build && node src/utils/fix-build.cjs`, and the second step deletes `shopify/assets/.vite/`. Bare `npx vite build` leaves `assets/.vite/manifest.json` behind; `shopify theme dev` then refuses to upload ("Theme files may not be stored in subfolders") and serves a 500 "Failed to Upload Theme Files" page, so the user keeps seeing stale, broken output. If it already happened: `node src/utils/fix-build.cjs`.
+
+After the user's first `npm run dev` with the plugin, check that no generated liquid was truncated (a healthy file starts with `{%`, `<` or a doc comment, never with a newline + the middle of a line):
+
+```bash
+python3 -c "import glob;b=[f for k in ('snippets','sections','blocks') for f in glob.glob(f'shopify/{k}/*.liquid') if open(f).read()[:1] in ('\n','')];print(len(b),b)"
+```
+
+A file that only starts with a blank line can be legit (the converter removed a `stylesheet_tag` line at the top) — compare its first lines with the `src/` liquid. A real truncation means the race guards were bypassed: restart dev (vite-xotiny rewrites every liquid from `src/`) and look at the plugin.
 
 Then run `npx shopify theme check --path=shopify` and grep its output for `ValidScopedCSSClass`: Shopify flags a class used in a file whose `{% stylesheet %}` does not define it, i.e. a cross-file CSS dependency the per-file subsetting would break. For each warning, either keep the defining file's scss shared (add it to `exclude`) or move the rule into the file that uses the class.
 
@@ -115,6 +128,7 @@ Read the plugin's summary carefully:
 - **"no liquid next to the scss, kept shared"** — a `.global.scss` with no liquid in its folder is a shared partial; the plugin keeps it in the shared file. Only use `targets` if it really belongs to a specific liquid elsewhere.
 - **"duplicate liquid basename"** — two source liquids with the same basename map to one `shopify/` file; the theme should rename one. The plugin merges both CSS blocks meanwhile.
 - **"stale block removed"** — a file moved from scoped to `exclude`; the plugin stripped the block it had injected earlier so the CSS now lives only in the shared file. `--check` reports such files until the plugin runs.
+- **"being rewritten by vite-xotiny, retried on its next write"** — the file changed between reads, so this pass skipped it. Normal during dev startup; the next pass injects it. If it persists after dev is idle, something keeps rewriting that file.
 - A liquid whose source hand-writes its own `{% stylesheet %}` keeps it: the author's CSS stays first in the block and the compiled scss is appended (Shopify allows one tag per file).
 
 Open one scoped section (`shopify/sections/<name>.liquid`) and one snippet to show the user the injected block, then put the before/after table in the report.

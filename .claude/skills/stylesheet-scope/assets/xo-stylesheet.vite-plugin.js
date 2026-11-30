@@ -17,6 +17,9 @@
  *      rewritten.
  *   3. Dev: re-run on scss changes (Vite's watcher) and whenever vite-xotiny regenerates a liquid under shopify/
  *      (own fs.watch, because server.watch.ignored skips shopify/**).
+ *   4. vite-xotiny writes the same liquids non-atomically (all of them at dev startup). Every pass is therefore
+ *      serialized, reads are settled (readLiquid) and writes are compare-and-swap + rename (writeLiquid); a file
+ *      still being written is skipped and retried. Removing this truncates liquids (raw Liquid on the storefront).
  *
  * Config: theme-config/stylesheet.config.json (template: stylesheet-scope skill → assets/stylesheet.config.json).
  * CLI: node scripts/xo-stylesheet.mjs [--check] [--report] [--cleanup]
@@ -205,11 +208,40 @@ export function injectBlock(liquid, css) {
  * One full pass. check=true: write nothing, only report which files would change (CI).
  * Returns { scoped, shared, unmapped, injected, unchanged, missing, removed, collisions, errors, bytes }.
  */
-export async function run(root, { check = false, log = () => {}, only = null } = {}) {
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Read a generated liquid. settle=true (dev server, build): vite-xotiny may be rewriting the file right now, so
+ * read twice 80 ms apart and require identical, non-empty content. null = still being written → skip this pass;
+ * the fs.watch event of that write schedules another one.
+ */
+async function readLiquid(abs, settle) {
+  const first = await fsp.readFile(abs, 'utf8');
+  if (!settle) return first;
+  await sleep(80);
+  const second = await fsp.readFile(abs, 'utf8');
+  return first === second && first.trim() ? first : null;
+}
+
+/**
+ * Replace the file atomically (temp file + rename) and only if nobody wrote it since we read it, so a concurrent
+ * vite-xotiny write is never interleaved with ours or overwritten by stale content. false = file changed, skipped.
+ */
+async function writeLiquid(root, abs, prev, next) {
+  if ((await fsp.readFile(abs, 'utf8')) !== prev) return false;
+  const dir = path.join(root, 'node_modules', '.cache', 'xo-stylesheet');
+  await fsp.mkdir(dir, { recursive: true });
+  const tmp = path.join(dir, `${process.pid}-${path.basename(abs)}`);
+  await fsp.writeFile(tmp, next);
+  await fsp.rename(tmp, abs);
+  return true;
+}
+
+export async function run(root, { check = false, log = () => {}, only = null, settle = false } = {}) {
   const cfg = loadConfig(root);
   const sass = await loadSass(root);
   const sets = collect(root, cfg);
-  const stats = { ...sets, injected: [], unchanged: [], missing: [], removed: [], collisions: [], errors: [], bytes: 0, sharedChanged: false };
+  const stats = { ...sets, injected: [], unchanged: [], missing: [], removed: [], collisions: [], errors: [], busy: [], bytes: 0, sharedChanged: false };
   if (!check) stats.sharedChanged = await writeShared(root, cfg, sets);
   // Group by target liquid: several scss files may point at the same liquid (multi-file folder) → one block
   const byLiquid = new Map();
@@ -230,26 +262,28 @@ export async function run(root, { check = false, log = () => {}, only = null } =
       byLiquid.get(out).srcs.add(src);
     }
   }
-  for (const [out, { css, files, srcs }] of byLiquid) {
-    // Two source liquids in different folders with the same basename → vite-xotiny keeps only one; flag it
-    if (srcs.size > 1) stats.collisions.push(`${out} ← ${[...srcs].join(' + ')}`);
-    if (only && !files.some((f) => only.includes(f))) continue;
-    const abs = path.join(root, out);
-    if (!fs.existsSync(abs)) {
-      stats.missing.push(out);
-      continue;
-    }
-    const prev = fs.readFileSync(abs, 'utf8');
-    // A hand-written {% stylesheet %} in the SOURCE liquid is the author's: keep it first, append the compiled CSS
-    // (Shopify allows one tag per file, so both go into the same block)
-    const authored = [...srcs].map((src) => authoredCss(path.join(root, src))).filter(Boolean);
-    const next = injectBlock(prev, [...authored, ...css.filter(Boolean)].join('\n'));
-    if (next === prev) stats.unchanged.push(out);
-    else {
-      stats.injected.push(out);
-      if (!check) await fsp.writeFile(abs, next);
-    }
-  }
+  await Promise.all(
+    [...byLiquid].map(async ([out, { css, files, srcs }]) => {
+      // Two source liquids in different folders with the same basename → vite-xotiny keeps only one; flag it
+      if (srcs.size > 1) stats.collisions.push(`${out} ← ${[...srcs].join(' + ')}`);
+      if (only && !files.some((f) => only.includes(f))) return;
+      const abs = path.join(root, out);
+      if (!fs.existsSync(abs)) {
+        stats.missing.push(out);
+        return;
+      }
+      const prev = await readLiquid(abs, settle);
+      if (prev === null) return void stats.busy.push(out);
+      // A hand-written {% stylesheet %} in the SOURCE liquid is the author's: keep it first, append the compiled CSS
+      // (Shopify allows one tag per file, so both go into the same block)
+      const authored = [...srcs].map((src) => authoredCss(path.join(root, src))).filter(Boolean);
+      const next = injectBlock(prev, [...authored, ...css.filter(Boolean)].join('\n'));
+      if (next === prev) return void stats.unchanged.push(out);
+      if (check) return void stats.injected.push(out);
+      if (await writeLiquid(root, abs, prev, next)) stats.injected.push(out);
+      else stats.busy.push(out);
+    }),
+  );
   // A file that moved from scoped to shared (typically added to "exclude" because its HTML arrives via AJAX) still
   // carries the block injected earlier under shopify/. Strip it so the CSS lives only in the shared file, and make
   // --check report the stale state. Left alone: liquids still targeted by another scoped scss, and liquids whose
@@ -261,12 +295,19 @@ export async function run(root, { check = false, log = () => {}, only = null } =
       if (authoredCss(path.join(root, src)) !== null) continue;
       const abs = path.join(root, out);
       if (!fs.existsSync(abs)) continue;
-      const prev = fs.readFileSync(abs, 'utf8');
+      const prev = await readLiquid(abs, settle);
+      if (prev === null) {
+        stats.busy.push(out);
+        continue;
+      }
       if (!hasBlock(prev)) continue;
       const next = `${stripBlock(prev).replace(/\s*$/, '')}\n`;
+      if (!check && !(await writeLiquid(root, abs, prev, next))) {
+        stats.busy.push(out);
+        continue;
+      }
       stats.removed.push(out);
       stats.injected.push(out);
-      if (!check) await fsp.writeFile(abs, next);
     }
   }
   log(stats);
@@ -308,6 +349,7 @@ export function summary(stats) {
   if (stats.unmapped.length) lines.push(`  no liquid next to the scss, kept shared (or declare "targets"): ${stats.unmapped.join(', ')}`);
   for (const c of stats.collisions) lines.push(`  duplicate liquid basename under shopify/, both CSS blocks merged: ${c}`);
   for (const e of stats.errors) lines.push(`  compile error ${e.file}: ${e.message}`);
+  if (stats.busy?.length) lines.push(`  being rewritten by vite-xotiny, retried on its next write: ${stats.busy.join(', ')}`);
   return lines.join('\n');
 }
 
@@ -317,6 +359,7 @@ export default function xoStylesheetPlugin() {
   let timer = null;
   let running = false;
   let pending = false;
+  let first = true;
   const schedule = (server, only) => {
     clearTimeout(timer);
     timer = setTimeout(async () => {
@@ -326,8 +369,12 @@ export default function xoStylesheetPlugin() {
       }
       running = true;
       try {
-        const stats = await run(root, { only });
-        if (stats.injected.length || stats.sharedChanged) server?.config.logger.info(`[xo-stylesheet] ${stats.injected.length} liquid files updated`);
+        const stats = await run(root, { only, settle: true });
+        if (first) {
+          first = false;
+          server?.config.logger.info(summary(stats));
+        } else if (stats.injected.length || stats.sharedChanged) server?.config.logger.info(`[xo-stylesheet] ${stats.injected.length} liquid files updated`);
+        if (stats.busy.length) pending = true;
       } catch (error) {
         server?.config.logger.error(`[xo-stylesheet] ${error.message}`);
       }
@@ -336,7 +383,7 @@ export default function xoStylesheetPlugin() {
         pending = false;
         schedule(server, null);
       }
-    }, 150);
+    }, 400);
   };
 
   return {
@@ -347,15 +394,19 @@ export default function xoStylesheetPlugin() {
       cfg = loadConfig(root);
     },
     async buildStart() {
-      const stats = await run(root);
+      // Rollup runs buildStart hooks in parallel: vite-xotiny may be writing liquids at the same time
+      const stats = await run(root, { settle: true });
       console.log(summary(stats));
     },
     async closeBundle() {
       // vite-xotiny may have rewritten liquids during the build
-      await run(root);
+      await run(root, { settle: true });
     },
     configureServer(server) {
-      run(root).then((stats) => server.config.logger.info(summary(stats)));
+      // Never run unguarded at startup: vite-xotiny's sections/snippets/blocks plugins are still (re)writing every
+      // liquid under shopify/. Reading a file mid-write and writing it back is what truncated liquids before.
+      // Every pass goes through schedule() (debounced, one at a time, settled reads, atomic compare-and-swap writes).
+      schedule(server, null);
       const isGlobal = (f) => /\.global\.(scss|css)$/.test(f);
       const isConfig = (f) => toPosix(f).endsWith(CONFIG_FILE);
       server.watcher.on('change', (f) => {
