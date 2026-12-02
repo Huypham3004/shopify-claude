@@ -55,7 +55,7 @@ Element enters the viewport → animates in once → settles at the final state.
 
 ## Archetype × motion matrix (taste defaults)
 
-A starting point per Jung brand archetype — override when the brief calls for it.
+A starting point per Jung brand archetype — override when the brief calls for it. The design's own motion wins over this table; a page's motion law (`choreography.md` §3) wins over it too. For new xo-motion work read it for the reveal type, ease family and parallax appetite, and take durations from the measured grammar (`xo-motion.md` §16: feedback 120–250 ms, hover 0.4–0.5 s, reveals 1.0–1.2 s `expo.out`) — the millisecond column below is xo-animate's scale, tuned for the merchant's global reveal.
 
 | Archetype | Reveal (`xo-type`) | Easing | Duration | Parallax appetite |
 |---|---|---|---|---|

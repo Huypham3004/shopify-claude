@@ -12,6 +12,7 @@ The rules that are about THIS Shopify theme rather than the component: the merch
 6. Merchant settings and merchant images
 7. GL images in Liquid — `crossorigin`
 8. Verify
+9. Motion review — a page-level check after a motion pass
 
 ---
 
@@ -53,7 +54,7 @@ Section prelude (render cannot return variables, so this lives in each section t
 - **Off switch**: write every host as `<{{ motion_tag }} …>…</{{ motion_tag }}>`. As a plain `div` the step attributes are inert (the hide-until-ready rule only matches inside `xo-motion`), so content renders in place; GL, hover, pointer and velocity hosts go inert too.
 - **Static layout**: anything that only works while animated (tall pinned rooms, stacked absolute steps, a ribbon grid) gets the same static fallback under both `@media (prefers-reduced-motion: reduce)` and `html[xo-animate-disabled]` (write the two blocks; a media query and an ancestor selector cannot share one rule).
 - **Global-settings reveal** (the xo-motion equivalent of the bare `<xo-animate xo-cascade>` that `polish` proposes): a reveal the merchant tunes globally takes `xo-motion-preset="{{ motion_preset }}"`, `xo-preset-strength="{{ motion_strength }}"`, `xo-defaults="{ duration: {{ motion_duration }}, ease: 'cubic-bezier(0, 0, 0.3, 1)' }"` (xo-animate's `easeLight`) and `xo-start="top bottom-50px"` (xo-animate's trigger line). Sibling stagger of 75 ms = `xo-motion-at="<0.075"` on each following step, or `stagger: 0.075` on a target group. Recipes: `motion-recipes.md` §2.
-- **Signature motion** (split text, scrub, pinned stories, GL, pointer) is designed, not merchant-tuned: it honours `animate_disabled` via `motion_tag` but keeps its own preset / duration.
+- **Signature motion** (split text, scrub, pinned stories, GL, pointer) is designed, not merchant-tuned: it honours `animate_disabled` via `motion_tag` but keeps its own preset / duration. A designed reveal that should still follow the merchant's speed can scale with `motion_scale` (`xo-motion.md` §16); feedback and overlay timings never scale.
 - The `replace` mapping covers the only two names that differ (`rotate-*-up` → `swing-*`); every other option value of `animate_effect` is a valid xo-motion preset. If the schema gains new effect options, re-check them against the preset list (`xo-motion.md` §8).
 
 ## 3. Accessibility — reduced motion, pause control, hover / touch, screen readers
@@ -66,14 +67,14 @@ Section prelude (render cannot return variables, so this lives in each section t
 
 ## 4. LCP, first section, Lighthouse / PageSpeed
 
-- Until `xo-ready`, from / fromto / keyframes / preset steps are `visibility: hidden`. The project `image` snippet loads the first template section's image `eager` + `fetchpriority="high"` (it is the LCP) — never make that image, or a wrapper around it, a step, and never put a GL effect on it (shader compile shows one long frame). Animate the copy and secondary media; reveal a decorative wrapper only when it is not the LCP.
+- Until `xo-ready`, from / fromto / keyframes / preset steps are `visibility: hidden`. The project `image` snippet loads the first template section's image `eager` + `fetchpriority="high"` (it is the LCP) — never make that image, or a wrapper around it, one of those steps, and never put a GL effect on it (shader compile shows one long frame). The one allowed move is a `xo-motion-to` push-in (Ken Burns, `motion-recipes.md` §21): `to` steps are never hidden. Animate the copy and secondary media; reveal a decorative wrapper only when it is not the LCP.
 - The library treats PageSpeed Insights / GTmetrix / Lighthouse's emulated devices as bots and **never defines `<xo-motion>` for them** (`customElements` decorator skips bots), so step content stays hidden in those reports: Lighthouse picks another LCP element and its screenshots show missing copy. Real browsers and crawlers are unaffected. When the first section's headline is a step, run `lighthouse-audit` and say which element became LCP; if the report must show the headline, keep it out of from-steps.
 - `smear` card images must not be `loading="lazy"` (a card reaching the rim before its texture is ready shows the plain clipped image) — keep smear strips short. In-frame hover images can stay lazy: textures upload when the element is within 50 % of the viewport.
 
 ## 5. Theme Editor and DOM inserted later
 
 - A section re-render in the Theme Editor replaces its DOM; the new `<xo-motion>` elements build fresh timelines on connect (custom-element lifecycle), so no re-init code is needed. Scroll toggles replay after every setting change — expected.
-- The page-level jobs of the library (hover levels, `[xo-measure]`, anchors, YouTube `enablejsapi`) re-run on `shopify:section:load` **only when `Shopify.designMode`** is true. Markup inserted on the live storefront (AJAX section rendering, quick view, cart drawer, the theme-settings panel swapping a header) must fire `newEl.dispatchEvent(new CustomEvent('xo:dom:load', { bubbles: true }))` or call `window.xoGlobal.init(newEl)` — both are safe to repeat (`component-motion.md` §4).
+- The page-level jobs of the library (hover levels, `[xo-measure]`, anchors, YouTube `enablejsapi`) re-run on `shopify:section:load` **only when `Shopify.designMode`** is true. Markup inserted on the live storefront (AJAX section rendering, quick view, cart drawer, the theme-settings panel swapping a header) must fire `newEl.dispatchEvent(new CustomEvent('xo:dom:load', { bubbles: true }))` or call `window.xoGlobal.init(newEl)` — both are safe to repeat (`component-motion.md` §5).
 - Keep `{{ block.shopify_attributes }}` on each block's root element; a step element may carry it.
 - `xo-markers` and `?xo-markers` are dev-only — never commit them.
 
@@ -112,4 +113,30 @@ WebGL can only read an image fetched in CORS mode; without `crossorigin="anonymo
 5. Network: no 404 on `xo-*.lazy.min.js`; GL images requested with CORS.
 6. Keyboard: Tab through the section — focus visible, pause control reachable, nothing hidden behind hover.
 7. Theme Editor: `/editor-qa` — add the section, add / remove / reorder blocks, swap images, check the story still measures correctly.
-8. Before submission: `/theme-store-review` and `/lighthouse-audit` (LCP element, CLS from late reveals).
+8. Page with a pinned room, a GL beat, or a choreography plan: the motion review (§9) — rooms at 15 / 50 / 85 % of their travel, reduced-motion end frames, idle rAF, long animation frames.
+9. Before submission: `/theme-store-review` and `/lighthouse-audit` (LCP element, CLS from late reveals).
+
+## 9. Motion review — a page-level check after a motion pass
+
+Static checks prove attributes exist; they do not show whether a room's middle frame reads, whether reduced motion leaves a blank stage, or whether something keeps a frame loop running at rest. Run this after `/polish`, after adding a pinned room or GL beat, and before handing a page back. It uses the Playwright MCP against the running storefront preview (`npm run dev` / `shopify theme dev` URL — never the admin `/editor` URL, whose iframe adds its own frames).
+
+1. **Frames, not just the top.** `browser_resize` to 1440×900, then 390×844. Screenshot each section once in view. For every pinned room, scroll to 15 %, 50 % and 85 % of its travel and screenshot each — position = `room.offsetTop + (room.offsetHeight − innerHeight) × p` via `browser_evaluate(() => window.scrollTo(0, …))`, then wait ~1.3 s for the scrub to settle. Each frame should hold one readable state: no two captions half-faded, no blank stage, copy legible; the 85 % frame hands over cleanly to the next section.
+2. **Reduced-motion end frames.** `browser_emulate_media` with `reducedMotion: 'reduce'`, reload, repeat step 1 at the top of each section: every room un-pinned or showing a composed end frame, no element parked off-screen or at opacity 0, no loop running, no GL canvas. Then toggle Theme settings → Animation → "Animate disabled" (or check `html[xo-animate-disabled]` in the preview) and confirm the same static layout.
+3. **Idle CPU — requestAnimationFrame at rest.** Scroll to the top, wait 2.5 s, count rAF callbacks for 2 s; repeat parked inside the first room:
+   ```js
+   async () => { let n = 0; const raf = requestAnimationFrame; window.requestAnimationFrame = (cb) => raf((t) => { n++; cb(t); });
+     await new Promise((r) => setTimeout(r, 2000)); window.requestAnimationFrame = raf; return n / 2; } // callbacks per second
+   ```
+   Above ~2 per second at rest is a finding: usual suspects are `xo-progress` timers, a looping `xo-typing` without `xo-once`, an open toast, `xo-markers` left in, an `xo-repeat="-1"` loop on screen, or theme JS polling. (Running loops re-register through the global each frame, so they show up; code that cached its own `requestAnimationFrame` reference escapes the count — confirm a suspicion in the DevTools Performance panel.)
+4. **Long animation frames (LoAF).** Before scrolling a section, start an observer; scroll through the section in ~14 steps; read the result:
+   ```js
+   () => { window.__loaf = []; new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__loaf.push(Math.round(e.duration))))
+     .observe({ type: 'long-animation-frame', buffered: false }); }
+   // after scrolling the section:
+   () => ({ count: window.__loaf.length, worst: Math.max(0, ...window.__loaf) })
+   ```
+   Any frame > 50 ms inside a section that is not there with reduced motion on (the baseline) is a finding — typical causes: a large `clip-path` or `filter` animating, several scrubbed GL frames on one screen, a first GL shader compile on the LCP, `will-change` on a layer that scales far. Chromium only (`long-animation-frame` entry type); on a battery-saving laptop trust the comparison with the baseline, not raw numbers.
+5. **Judge against the plan.** With the screenshots and numbers, check the page against its choreography plan (`choreography.md` §4–6): pins within budget and never two in a row, every loud section followed by a breather, commerce zones calm, each loud section one mechanism, the signature moment the loudest. Report findings as `section → evidence (screenshot / number) → fix (the owning recipe)`; fix the breaks of plan, budget, readability and reduced motion before calling the pass done.
+
+Frames are still images: ease and stagger feel come from the plan's numbers (`xo-motion.md` §16) and a manual look; hover layers need a manual pass with a mouse.
+

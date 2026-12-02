@@ -21,7 +21,8 @@ Source of truth: the shipped bundle. When an option is not shown verbatim here, 
 13. Reduced motion
 14. Performance
 15. Pitfalls
-16. Timing defaults
+16. Motion grammar — duration families, ease roles, staggers, text, images
+17. Gotchas — engine edge cases
 
 ---
 
@@ -132,7 +133,7 @@ Scroll ruler: numbers `0..1` = fraction of the range; usually use `%` stops inst
 | `{ amount: 0.6 }` | spread 0.6 s over the whole group |
 | `{ each: 0.05, from: 'center' }` | `from`: `start` · `center` · `end` · `random` · index |
 
-- Typical: chars 0.015–0.03, words 0.04–0.08, lines 0.08–0.12, cards 0.05–0.12; big groups → `amount` 0.3–1 so total time does not grow with merchant block count. No negative values — use `from: 'end'`.
+- Typical: chars 0.012–0.045, words 0.025–0.06, lines 0.07–0.09, cards / rows 0.05–0.12 (§16); big groups → `amount` 0.3–1 so total time does not grow with merchant block count. No negative values — use `from: 'end'`.
 - **Per-target override**: a target with its own step attribute replaces the group effect for itself, keeps its stagger slot, and does not inherit the group's `duration` / `ease` (falls back to `xo-defaults`).
 - **`xo-batch`** (scroll toggle, no scrub): each target plays when it reaches `xo-start`, chained by `each`; targets already above the viewport jump to the end. Use it for multi-row product grids so rows below the fold wait for the shopper.
 
@@ -178,7 +179,7 @@ Strength: `xo-motion-preset-strength` (step) or `xo-preset-strength` (host); `1`
 | `helix` | `radius` 200, `pitch` 40, `step` 30, `turns` 1, `strands` 1, `face` `'viewer'` \| `'out'`, `fade` 0, `perspective` | DNA strand of product thumbs in a pinned room |
 | `ring` | `radius` 300, `turns` 1, `face` `'out'`, `fade`, `perspective` | cylinder carousel turning with scroll |
 | `fan` | `angle` 50, `spread` 0, `pivot` 150 | card fan opening on enter (`ease: 'spring.bouncy'`) |
-| `ribbon` | `profile` `'helix'` \| `'vortex'`, `release`, … | cards along a spiral; vortex + landing in a grid → `story-patterns.md` §4 |
+| `ribbon` | default `profile: 'helix'`: `radius` 0.42, `pitch` 0.22, `turns` 0.5, `tilt` [14, −12], `twist` 0 (deg per turn), `gap` 16, `cardWidth` 0.24, `cardHeight` = `cardWidth` × 0.625, `perspective` 1400 (lengths within ±2 = fractions of the stage width, larger = px); writes `--xo-card-w` / `--xo-card-h` on the stage — size the cards from them | a product band twisting through a pinned room; `profile: 'vortex'` (tilt defaults to [0, 0]) + `release` landing in a grid → `story-patterns.md` §4 |
 
 **Velocity presets** — `velocity-stretch`, `velocity-skew`, `velocity-tilt`, `wave-text` (auto char split); transform only, rest = identity. Two-sided under `xo-velocity-signed` or `pointer`.
 
@@ -213,7 +214,9 @@ Strength: `xo-motion-preset-strength` (step) or `xo-preset-strength` (host); `1`
 
 xo-motion composes translate / rotate / scale / skew into one `transform`; a CSS `transform` on the same element is overridden while animating — put centring transforms on a wrapper.
 
-**Easing**: `none`, `power1`..`power4`, `sine`, `expo`, `circ`, `back(overshoot)`, `elastic(amplitude, period)`, `bounce`, each with `.in` / `.out` / `.inOut` (bare = `.out`); aliases `linear`, `quad`, `cubic`, `quart`, `quint`. Raw CSS easings pass through: `cubic-bezier(...)`, `ease`, `ease-in-out`, `steps(n)`. An invalid name — including `var(--token)` and xo-animate names like `easeOutQuart` — logs a warning and falls back to `power1.out` (xo-animate names → literal curves: `motion-migration.md` §3). CSS `linear()` is rejected. Non-monotonic eases (`back`, `elastic`, `bounce`) reverse plainly.
+**Easing**: `none`, `power1`..`power4`, `sine`, `expo`, `circ`, `back(overshoot)`, `elastic(amplitude, period)`, `bounce`, each with `.in` / `.out` / `.inOut` (bare = `.out`); aliases `linear`, `quad`, `cubic`, `quart`, `quint`. Raw CSS easings pass through when `CSS.supports` accepts them: `cubic-bezier(...)`, `ease`, `ease-in-out`, `steps(n)`, and (V1.9.29) `linear(...)`. Named curves are sampled into a CSS `linear()` and run on the compositor, so `back` / `elastic` / springs keep their shape. Non-monotonic eases (`back`, `elastic`, `bounce`) reverse plainly.
+
+**Invalid ease names are a bug, not a fallback.** On V1.9.29 an invalid name — `var(--token)`, xo-animate names like `easeOutQuart`, a typo like `expo.inout`, a `cubic-bezier` with x outside 0..1 — logs one `[xo-motion]` console warning (the text is Vietnamese: `ease không hợp lệ`) and runs `power1.out`; older builds threw inside the animation call, so the whole host never played. Either way the curve you meant is gone — treat that console line as an error and write the literal curve (xo-animate names → `motion-migration.md` §4).
 
 **Springs**: `spring` (≈ 1.15 s), `spring.soft` (≈ 0.85 s), `spring.bouncy` (≈ 1.54 s), `spring.stiff` (≈ 0.40 s), `spring(mass, stiffness, damping[, velocity])`. A spring step without its own `duration` lasts its settling time (off on 0..1 rulers and when `xo-defaults` has `duration`). Good for price pops, badges, card fans.
 
@@ -266,7 +269,7 @@ Events: `xo:motion:complete` (bubbles) when the timeline finishes forward. State
 - Time-ruler modes run transform / opacity on the compositor. Scroll toggles with `xo-start="top <line>"` and no `xo-end` share IntersectionObservers — ~300 elements cost about the same as `xo-animate`. Other start edges, `xo-end` with `xo-reverse`, `xo-axis="x"` and `xo-scrub` read positions per frame while near the viewport.
 - **Property rule**:
   1. `transform` + `opacity` first — free at any size.
-  2. `clip-path` repaints per frame: ≤ ~0.25 Mpx per element (≈ 500×500 CSS px), ≤ 4 running at once. A large image reveal → scale / translate the image inside an `overflow: hidden` frame.
+  2. `clip-path` repaints per frame: ≤ ~0.25 Mpx per element (≈ 500×500 CSS px), ≤ 4 running at once. A large image reveal → scale / translate the image inside an `overflow: hidden` frame. One exception: a single pinned full frame per room may expand with `clipPath: 'inset(… round r)'` → `inset(0 round 0)` (expand to full, `story-patterns.md` §4) or grow a `circle()` from an editable focal point (`image-effects.md` §10), when it is the only clip / filter running in that room and the image inside still settles with `scale`.
   3. `filter` / `blur` / `liquid*` reveals: a few small elements per page; never on tab panes, modal content, product grids or large images, never per char.
   4. Never `width` / `height` / `top` / `left` / `margin` / `padding` / `backgroundPosition` / grid templates.
 - Split text: chars for short headings only; long copy → `text-rise-lines` or a block `fade-up`.
@@ -281,9 +284,9 @@ Events: `xo:motion:complete` (bubbles) when the timeline finishes forward. State
 - **Nested hosts**: a nested `<xo-motion>` carrying step attributes is claimed by both timelines — wrap it in a `div` and put the parent's step on the div.
 - **Containing block**: a step keeps a transform, which traps `position: fixed` descendants — never make a step of an element that contains drawers / modals / sticky headers.
 - **Layout**: `xo-motion` is `display: block`; as a grid / flex item it becomes the item. To stagger grid items keep the grid inside one host and use `xo-motion-targets`.
-- **Late content**: steps are collected at mount. AJAX-appended products / quick view markup get their own `<xo-motion>` (`component-motion.md` §4).
+- **Late content**: steps are collected at mount. AJAX-appended products / quick view markup get their own `<xo-motion>` (`component-motion.md` §5).
 - **Inside carousel / tabs / modal / popover / toggle / collapse / scroll-scene**: the default trigger is still `scroll` — opt in with `xo-trigger="parent"` (`xo-animate` did this automatically).
-- **Ease tokens**: `var(--ease-*)` silently falls back to `power1.out`.
+- **Ease tokens**: `var(--ease-*)` is an invalid name — `power1.out` plus a console warning on V1.9.29, a dead host on older builds (§10).
 - **Repeat on a 0..1 ruler** is ignored — a loop inside a scrubbed section needs its own nested `<xo-motion xo-repeat>` on a wrapper.
 - **Pointer ignores touch** — never hide content or meaning behind pointer motion.
 - **`draw`**: the V1.9.29 engine drops `pathLength` and measures non-scaling strokes, so lines draw evenly; dashed / stitched strokes still lose their pattern — reveal those with a clip instead.
@@ -291,11 +294,74 @@ Events: `xo:motion:complete` (bubbles) when the timeline finishes forward. State
 - **Clip-path reveal over an opaque scene**: give the clipped panel a 99.6 % background or Chrome may skip painting the panel below (`story-patterns.md` §4).
 - **Drag with inertia** is not a trigger — use a dragged track (`xo-carousel` with `xo-position-vars`, `xo-scroll-carousel`) and per-item `xo-axis="x" xo-scrub="0"` (`component-motion.md` §2).
 
-## 16. Timing defaults
+## 16. Motion grammar — duration families, ease roles, staggers, text, images
 
-- Feedback (button / card hover response, press, tab, swatch) 120–250 ms; never delays buying.
-- Reveals: `expo.out` / `power3.out` / `quart.out`, 0.6–1.2 s; text-rise presets carry their own.
-- Image hover in / out: 0.4–0.5 s / 0.3–0.45 s (`expo.out` / `power3.out`); ~1 s hovers read as slow.
-- Tabs / modal / drawer / collapse content usable within ≤ 400 ms, settled ≤ 0.8 s (`motion-recipes.md` §9).
-- Scrub smoothing 0.4–0.6 desktop, ≤ 0.4 on touch.
-- Brand taste per archetype: the matrix in `animate.md` (xo-animate names → convert eases with `motion-migration.md` §3).
+Measured across the library team's art-directed showcase sites (counts are occurrences in their source; studies in `showcase-studies.md`). They are the defaults when the design gives no number; a page's motion law (`choreography.md` §3) may bend any row on purpose. **The design's own numbers win** — this grammar fills gaps and judges additions, it does not overwrite a ported design.
+
+**Duration families** — three bands and almost nothing between them; a 0.6–0.8 s duration is usually a decision not taken.
+
+| Family | Duration | What | Why |
+|---|---|---|---|
+| Feedback | 120–250 ms, never > 300 ms | press, control hover response, tab, swatch, quantity, toggle | it answers an action; never delays buying (CTA / price / products start at 0 inside tabs and overlays) |
+| Micro / hover layer | 0.4–0.5 s in (0.45 s ×87, 0.4 s ×59), 0.3–0.45 s out | image hover zoom or GL hover, card hover reveal, scramble 0.3–0.5 s, a quote rising on its slide | long enough to see, short enough that a passing pointer never leaves a half-played effect; ~1 s hovers read as slow |
+| Reveal | 1.0–1.2 s (1.1 s ×86) on `expo.out` | section heads, image reveals, card batches | `expo.out` covers ~90 % of the travel in the first third: it reads as fast, the long tail reads as settled and expensive |
+
+Body lines inside a reveal may run 0.6–0.9 s and overlap the head (`xo-motion-at="-=0.8"`). Overlays open in ~300 ms (component default, `component-motion.md` §4); tab / modal / drawer / collapse content is usable ≤ 400 ms and settled ≤ 0.8 s (`overlays.md` §2). Scrub smoothing: 0.4–0.6 on stages, ≤ 0.4 where finger lag shows on touch. Loops sit outside the families: rotations 14–28 s per 360°, floats 3–6 s.
+
+**The Theme settings bridge** (`theme-integration.md` §2): the merchant's `animate_duration` drives the global-settings reveal as is. A designed reveal that should still follow the merchant's speed can scale with it — add `assign motion_scale = motion_duration | divided_by: 0.5` to the prelude (1 at the 500 ms default) and write `duration: {{ 1.1 | times: motion_scale }}`. Feedback, hover layers and overlay content never scale: a merchant who wants slower reveals did not ask for a slower drawer.
+
+**Ease roles**
+
+| Role | Ease | Not for |
+|---|---|---|
+| Reveals (time ruler) | `expo.out` (×462, the default); `quart.out` / `quint.out` for soft brands | loops, scrub |
+| Moves inside a pinned room | `power2.inOut` / `power3.inOut`, written on the stop that starts the move | entrances |
+| Scrub, continuous drift, rotation | `none` | time-ruler steps ≥ 0.6 s |
+| Stickers, chips, badges, price pops | `spring` / `spring.bouncy` / `back.out(1.8–3)` | heads, images, panes — overshoot on a big surface reads as cheap |
+| Loops (float, breathing) | `sine.inOut` with `xo-yoyo` | reveals |
+| Exits, falls, things leaving | `.in` eases (`power2.in`) | entrances |
+| Ticks, counters, mechanical brands | `steps(n)` | anything the brand does not call mechanical |
+
+**Stagger** (seconds): chars 0.012–0.045 · words 0.025–0.06 · lines 0.07–0.09 · cards / rows 0.05–0.12. A 30-char heading at 0.045 already spends 1.35 s on stagger — drop to words. Merchant block counts vary: use `stagger: { amount: … }` for groups over ~8 items.
+
+**Text**
+- Masked splits rise from `y: '105%'`–`'110%'` (sometimes `rotate: 5`) so the unit is fully under its mask at frame 0; tight line-height or tall diacritics → `'140%'` (§17). `text-rise-words` is the workhorse.
+- Standard section head = 2 moves: an optional kicker `{ y: 14, opacity: 0 }`, then the heading `text-rise-words` at `"-=0.8"`; no kicker → heading, then the lead `text-rise-lines` at `"-=0.9"`. Never add a kicker setting just so the head "moves more".
+- Read-along paragraph: words `opacity 0.14 → 1`, `xo-start="top 80%"` → `xo-end="bottom 55%"`, scrub 0.4 (`motion-recipes.md` §11). Nearly every showcase home had one, so it is a default to justify, not a signature.
+
+**Images**
+- On load or enter: `scale 1.1–1.3 → 1` inside its frame, reveal family ease and duration (never on the LCP image, `theme-integration.md` §4).
+- Scroll drift: `±5–10 %` of the frame, `ease: 'none'`, scrub 0.5–0.8. More than 10 % shows the edge or needs a crop the merchant did not choose.
+- A huge scale (4.8×, 18×) is a camera dive or a colour flood: one per page, never with `will-change: transform`.
+
+**Pinned rooms** — beat grammar (edge holds, 17–20 % state holds, 4–8 % transitions, ≤ 2 tracks at once, copy last, room heights, scrub values, mobile shorter): `story-patterns.md` §2.
+
+Brand taste per archetype when the design is silent: the matrix in `animate.md` (xo-animate names → convert eases with `motion-migration.md` §4); this grammar overrides its durations for xo-motion reveals.
+
+## 17. Gotchas — engine edge cases
+
+One line each: symptom → fix. Confirm unusual cases with the `xo-components` MCP (`get_component_source("Motion")`).
+
+- **Batch never fires** on targets that start fully hidden inside an `overflow: hidden` mask (`y: '105%'`) → put the trigger on the mask wrapper, or drop `xo-batch` for that step.
+- **Ring / helix collapses to a point** → `xo-motion-preset-options` takes plain numbers only — no expressions, no quoted values; a setting goes in bare (`radius: {{ section.settings.radius }}`).
+- **Animated custom property jumps or reads 0** → register it as `<number>` (never `<integer>`), never reuse that name as a length, keep whole units (cents on millions drift); show integers with `counter-reset: n calc(var(--x))`.
+- **`'--var'`, `in1`, `morph`, `videoTime`, `scramble` do nothing in a `velocity` / `pointer` host** → those hosts only seek WAAPI properties plus the GL `--xo-gl` driver; move JS-channel keys to a scrub or time host.
+- **`draw` after a `morph` ends short** (length measured once) → cross-fade to a draw-only copy of the final path.
+- **`motionPath` with a selector lands wrong inside scaled / 3D parents** → use a raw `d` string. Never inside keyframes.
+- **Path silently ignored** with `xo-motion-fromto` `from: { x, y }` + `to: { motionPath }` → put the path in `xo-motion-to` only.
+- **Axonometric tilt looks wrong** → transforms compose `rotate` then `rotateX`; split the axes over nested elements.
+- **A property jumps at its first stop** → keyframe values hold before a property's first stop; state `scale: 1`, `z: 0` explicitly in the opening stop.
+- **Italic / second-font word splits onto its own "line"** (lines grouped by `offsetTop`; `inline_richtext` `<em>` in the subheading font) → `xo-split-mask="words"` on mixed-font headings.
+- **Glyph tops or Vietnamese diacritics clipped in a masked rise** → start from `y: '140%'`.
+- **Scramble widens the mobile layout** (its screen-reader copy is absolutely positioned) → `position: relative` on the parent; it splits once, so a new value needs a fresh span.
+- **Expression returns 0 or throws** → `this.offsetParent` throws on `display: none`, a `display: contents` parent measures 0, `window.innerWidth/innerHeight` can be stale on mobile; measure a real element. Expressions return px numbers — `var(--u)` / `cqw` do not resolve.
+- **Every stop compressed, console warning** → `stagger` + `duration` in scrub keyframes must fit the ruler.
+- **Scrub fade on children of a `load` host fights the load timeline** → put the scrub host on a parent outside the load host (`motion-recipes.md` §20).
+- **`calc()` on a variable a step writes does nothing** → declare the derived variable on or below the step element, not on an ancestor.
+- **`xo:motion:complete` fires too often** → it bubbles from nested timelines; check `event.target === host`.
+- **Blank image after a jump inside CSS 3D** → `loading: 'eager'` on stage images; the same URL lazy-loaded inside a clip-path / 3D context elsewhere may never finish.
+- **Links and GL hovers dead inside a 3D scene** → full-size wrapper planes swallow the pointer: `pointer-events: none` on wrappers, `auto` on the interactive layer.
+- **3D scene does not shrink on mobile** → `scale()` ignores depth on a `preserve-3d` stage; use `scale3d(s, s, s)`; layers crossing the camera plane flip — fade them first.
+- **`mix-blend-mode` blends with nothing** → it sits on a child of an isolated (z-indexed) element; put it on the element that forms the stacking context. Radial masks: `circle closest-side`.
+- **Reduced motion shows the "gone" frame** of a hero with a scroll exit → `!important` reset of that wrapper under the reduced-motion and `html[xo-animate-disabled]` blocks (`motion-recipes.md` §20).
+- **Per-item `xo-axis="x"` scrub lags at the start of a drag** (~250 ms) → fine for posing cards; never hang feedback on it.

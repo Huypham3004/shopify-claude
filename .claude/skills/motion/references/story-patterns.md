@@ -5,9 +5,9 @@ Read when a section is pinned while its content changes: stepped copy over a sti
 ## Contents
 
 1. Pick the engine — `xo-scroll-x` / `-y`, `xo-scroll-scene`, or an `xo-motion` scrub room
-2. Skeleton — room, sticky stage, measured travel
+2. Skeleton and beat grammar — room, sticky stage, measured travel, timing
 3. Pinned steps and chapters
-4. Patterns — horizontal lookbook, film strip, shaped wipes, GL edge, cube push, card to full screen, 3D deck, zoom-through, vortex ribbon landing in a grid, locked counters
+4. Patterns — horizontal lookbook, film strip, shaped wipes, GL edge, cube push, card to full screen, expand to full + scrubbed video, sticky card stack without a room, 3D deck, zoom-through, vortex ribbon landing in a grid, one number narrates the room
 5. Handoffs between stories
 6. Reduced motion, global switch, mobile, editor, traps
 
@@ -23,7 +23,7 @@ Read when a section is pinned while its content changes: stepped copy over a sti
 
 `xo-scroll-x`, `xo-scroll-y` and `xo-scroll-scene` live in `xo-extras.lazy.min.js` — the chunk must ship. The xo-motion room costs you the room height, the % stops, the static layout, and the built-in focus scrolling (keep CTAs reachable in the static layout).
 
-## 2. Skeleton — room, sticky stage, measured travel
+## 2. Skeleton and beat grammar — room, sticky stage, measured travel, timing
 
 ```liquid
 <{{ motion_tag }} class="xo-story__room" xo-scrub="0.6" xo-start="top top" xo-end="bottom bottom">
@@ -47,6 +47,31 @@ Read when a section is pinned while its content changes: stepped copy over a sti
 - Measure travel from the last item (`offsetLeft + offsetWidth`) — `scrollWidth` also counts absolutely positioned overflow. Expressions re-run on resize.
 - Hold 3 % at both ends so the first and last frames read before the stage unpins. `xo-scrub` 0.5–0.6 desktop, ≤ 0.4 where finger lag shows.
 - Sticky breaks under any ancestor with `overflow: hidden` / `clip` — check the section wrapper and its container.
+
+**Beat grammar.** A room is read in beats: the shopper needs a moment to see each state before it changes, and a transition they can follow without losing the subject. These numbers come from the showcase sites (dew, keel, sightline, monolith, halcyon — `showcase-studies.md`) and are what makes a room feel directed instead of dragged. Use them when the design gives no stops, and to judge a design's room that reads badly:
+
+| Rule | Number | Why |
+|---|---|---|
+| Edge holds | 3–12 % of the room at each end | the first frame reads before anything moves, the last before the stage unpins |
+| State hold | 17–20 % per state | long enough to read one line and look at the picture |
+| Transition | 4–8 % between states | faster feels like a cut, slower like lag |
+| Tracks changing at once | ≤ 2 of the room's tracks (image, frame, counter, copy, shade…) | the eye follows two things; a third is noise |
+| Copy | arrives last, 62–96 % of its window | the picture does the work first; copy confirms it and hands over to the CTA |
+| Room height | 300–480vh (walks up to 960vh); phones 10–15 % shorter | stops are %, so a CSS height change rescales the whole beat sheet |
+| `xo-scrub` | 0.4–0.5 stages · 0.2–0.3 counters / progress · 0 video and stacked cards · ≤ 0.4 where finger lag shows | smoothing hides wheel steps on a stage, but lags a number and makes video stutter |
+
+A four-state room on that grammar (400vh, 340vh on phones):
+```text
+0–6 %   hold    state 1 visible, nothing moves
+6–24    state 1 (18 %)          24–30 transition: image + counter change, heading holds
+30–48   state 2                 48–54 transition
+54–72   state 3                 72–78 transition
+78–94   state 4, closing copy + CTA arrive 80–90 %
+94–100  hold
+```
+Write the ease of each transition on the stop that starts it: `power2.inOut` / `power3.inOut` for moves, `none` for drift, rotation and video (`xo-motion.md` §16).
+
+**Merchant blocks vary.** A room built for 4 demo blocks gets 2 or 7 in a store. Compute each state's window in Liquid from `forloop.index0` and `section.blocks.size` (`divided_by: 1.0` math, hold = `1.0 / n` minus a transition), scale the room with `--beats`, and cap `max_blocks` at the count the grammar still fits (a 17 % hold allows ~5 states per room).
 
 ## 3. Pinned steps and chapters
 
@@ -123,7 +148,7 @@ The same per-item `xo-axis="x" xo-scrub="0"` scrub follows any dragged track (`x
 
 **Edge-lens strip** — the horizontal scrub chapter with `smear` cards: `image-effects.md` §8.
 
-**Shaped wipes** — each panel opens with its own mask while the previous one scales to ~0.84 and darkens (shade overlay opacity, not `filter`): diagonal `polygon()`, iris `circle()`, blinds = one multi-point `polygon()`. Give the clipped panel a 99.6 % background (`background: color-mix(in srgb, var(--bg) 99.6%, transparent)`) — with an opaque one Chrome can stop painting the panel underneath and the stage background flashes. Full-screen clips break the 0.25 Mpx cap — keep them to one at a time.
+**Shaped wipes** — each panel opens with its own mask while the previous one scales to ~0.84 and darkens (shade overlay opacity, not `filter`): diagonal `polygon()`, iris `circle()`, blinds = one multi-point `polygon()`. Give the clipped panel a 99.6 % background (`background: color-mix(in srgb, var(--bg) 99.6%, transparent)`) — with an opaque one Chrome can stop painting the panel underneath and the stage background flashes. Full-screen clips break the 0.25 Mpx cap — one at a time, nothing else clipped or filtered in the room (`xo-motion.md` §14).
 
 **GL edge reveal** — still full-screen pictures, a live WebGL edge sweeps across: `image-effects.md` §3.
 
@@ -144,6 +169,63 @@ The same per-item `xo-axis="x" xo-scrub="0"` scrub follows any dragged track (`x
 ```
 
 **Card to full screen** — the next panel glides in as a small rounded card, stops, then expands while the previous recedes: `{ '8%': { x: '86%', scale: 0.42, borderRadius: 64, ease: 'power3.out' }, '16%': { x: '0%', scale: 0.42, borderRadius: 64, ease: 'power3.inOut' }, '24%': { x: '0%', scale: 1, borderRadius: 0 } }`. Give each panel its own `z-index` in order.
+
+**Expand to full + scrubbed video** — a small rounded frame opens to full bleed while the picture inside settles and the headline grows away; then the shopper scrubs a product video with the scroll (`get_component_example("Motion")`, expand image ~300vh and video ~340vh sections). The one place a large `clip-path` is fine: a single pinned frame, nothing else clipped in the room.
+
+```liquid
+<{{ motion_tag }} class="xo-expand" xo-scrub="0" xo-start="top top" xo-end="bottom bottom">
+  <div class="xo-expand__stage">
+    <div class="xo-expand__frame" xo-motion-keyframes="{ '0%': { clipPath: 'inset(46% 36% 9% 36% round 28px)' }, '60%': { clipPath: 'inset(0% 0% 0% 0% round 0px)' },
+         breakpoints: { 767: { '0%': { clipPath: 'inset(50% 14% 12% 14% round 20px)' }, '60%': { clipPath: 'inset(0% 0% 0% 0% round 0px)' } } } }">
+      <div class="xo-expand__media" xo-motion-keyframes="{ '0%': { scale: 1.4 }, '60%': { scale: 1 } }">
+        {%- if section.settings.video != blank -%}
+          <div xo-motion-keyframes="{ '0%': { videoTime: 0 }, '100%': { videoTime: 100 } }">
+            {{ section.settings.video | video_tag: muted: true, playsinline: true, preload: 'auto', image_size: '1800x' }}
+          </div>
+        {%- else -%}
+          {{ section.settings.image | image_url: width: 2000 | image_tag: sizes: '100vw', loading: 'lazy' }}
+        {%- endif -%}
+      </div>
+    </div>
+    <h2 class="xo-expand__title rte" xo-motion-keyframes="{ '0%': { scale: 1, opacity: 1, y: 0 }, '38%': { scale: 1.35, opacity: 0, y: '-8vh' } }">{{ section.settings.heading }}</h2>
+    <div class="xo-expand__cap" xo-motion-keyframes="{ '66%': { opacity: 0, y: 40 }, '82%': { opacity: 1, y: 0 } }">…text, button…</div>
+  </div>
+</{{ motion_tag }}>
+```
+```scss
+.xo-expand { display: block; height: 300vh; }                           // 340vh with video; 240vh on phones
+.xo-expand__stage { position: sticky; top: 0; height: 100svh; overflow: hidden; }
+.xo-expand__frame, .xo-expand__media, .xo-expand__media :is(video, img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+```
+- Frame 0–60 %, headline gone by 38 %, caption 66–82 %: the picture opens first, copy arrives last. `video` is a `video` setting (Shopify-hosted); `videoTime` sits on a child of the frame; scrub 0 keeps the video glued to the wheel (any smoothing reads as stutter). Ask the merchant for a video encoded with frequent keyframes, or scrubbing jumps. Image-only: drop the video, scrub 0.5.
+- Reduced motion / animation off: room `height: auto`, stage static, frame unclipped (`clip-path: none !important`), poster or image shown, caption visible.
+
+**Sticky card stack without a tall room** — each card sticks on its own; the covered card shrinks and darkens as the next one slides over it. No shared room and no `%` stops to maintain: each card's ruler is the next card's approach (`xo-scroll-target`), so any block count works. Good for 3–5 benefit or chapter cards.
+
+```liquid
+<div class="xo-stack">
+  {%- for block in section.blocks -%}
+    {%- if forloop.last -%}
+      <div class="xo-stack__item" id="{{ section.id }}-card-{{ forloop.index }}" style="--i: {{ forloop.index0 }}" {{ block.shopify_attributes }}><article class="xo-stack__card">…</article></div>
+    {%- else -%}
+      <{{ motion_tag }} class="xo-stack__item" id="{{ section.id }}-card-{{ forloop.index }}" style="--i: {{ forloop.index0 }}" {{ block.shopify_attributes }}
+                 xo-scrub="0" xo-scroll-target="#{{ section.id }}-card-{{ forloop.index | plus: 1 }}" xo-start="top bottom" xo-end="top 18%">
+        <article class="xo-stack__card" xo-motion-keyframes="{ '0%': { scale: 1 }, '100%': { scale: 0.9 } }">…
+          <span class="xo-stack__shade" aria-hidden="true" xo-motion-keyframes="{ '0%': { opacity: 0 }, '100%': { opacity: 0.55 } }"></span>
+        </article>
+      </{{ motion_tag }}>
+    {%- endif -%}
+  {%- endfor -%}
+</div>
+```
+```scss
+.xo-stack__item { position: sticky; top: calc(12vh + var(--i) * 1.4rem); display: block; margin-bottom: 16vh; }
+.xo-stack__item:last-child { margin-bottom: 0; }
+.xo-stack__card { height: min(70vh, 62rem); overflow: hidden; transform-origin: 50% 0; }
+@include media('<md') { .xo-stack__item { top: calc(8.4rem + var(--i) * 1rem); margin-bottom: 12vh; } }
+```
+- Optional second track on the covered card (radius 0 → 40, inner image `scale 1 → 1.4`) — two tracks, never more. Offset `top` by the sticky header height when the header group sticks.
+- Reduced motion / animation off: the cards stay sticky and unscaled, which still reads.
 
 **3D deck (vertical)** — the covered card recedes one notch (`y: '-3.4vh', rotateX: 7, scale: 0.93`, shade 0 → 0.5); the new card rises from `y: '92vh'`, an inner wrapper straightens from `rotateX: -20` with `ease: 'spring'` (`perspective` in the keyframe).
 
@@ -210,12 +292,12 @@ Tune in two passes: the **path** first with `release` removed, then add the **la
 - Merchant collection size changes the train length — keep `limit` fixed and the grid's column count matching it.
 - Reduced motion / animation off: the static grid — keep the CSS fallback (§6) so the room does not stay 620vh tall.
 
-**Counters locked to the story** — register numbers (`@property --day { syntax: '<number>'; inherits: true; initial-value: 1 }`), keyframe them on the same room (`'--day': 1 → 7`), show with `counter-reset: day calc(var(--day))`. A route line uses `draw` (`motion-recipes.md` §17).
+**One number narrates the room** — a room reads as a story when one true number moves with it (the dB that falls as silence grows, the coats of seasoning, the day of a stay), so it needs less copy. Register it (`@property --coat { syntax: '<number>'; inherits: true; initial-value: 1 }`), keyframe it on the room (`'--coat': 1 → 7`, `ease: 'none'`), print it with `counter-reset: coat calc(var(--coat))` and keep the real value in visually hidden text. Scrub 0.2–0.3 for the room that carries the number. The number comes from merchant data or a setting and must be true, never a decorative index. A route line beside it uses `draw` (`motion-recipes.md` §17).
 
 ## 5. Handoffs between stories
 
 - Colour flood: the last frame's background becomes the next section's background (both from the section's colour scheme).
-- Gate: the last frame of story A equals the first frame of story B (same image, same position).
+- Seamless gate: the last frame of story A equals the first frame of story B (same image, same position), and B slides in under A's last 100vh invisibly, appearing on the exact frame it pins — a zero-scrub wrapper `xo-scrub="0" xo-start="top bottom" xo-end="top top"` around B with a child keyed `{ '99%': { opacity: 0 }, '99.7%': { opacity: 1 } }`, B pulled up with `margin-top: -100vh` above A. Two rooms joined this way count as ONE room in the page budget only when the seam is invisible. Merchant reality: the gate holds only when both sections use the same image setting — on a store page prefer a colour flood. Reduced motion: `margin-top: 0` and the gate child `opacity: 1 !important`.
 - Header colour by section: `xo-motion xo-scroll-target="<section>"` wrappers writing registered numbers that CSS mixes with `color-mix()` — shared header markup, so ask before touching the header group.
 
 ## 6. Reduced motion, global switch, mobile, editor, traps
@@ -234,7 +316,17 @@ Tune in two passes: the **path** first with `release` removed, then add the **la
   Panels stacked vertically, cube faces as a grid, deck as a column, GL layers as plain images with copy visible.
 - Mobile: own layout (photo above copy), shorter rooms, travel and type sizes per breakpoint; keyframe `breakpoints` replace the whole stop set.
 - Theme Editor: a 400–600vh room makes block selection scroll far — expected; keep `{{ block.shopify_attributes }}` on each item so selecting a block scrolls to it.
-- Never `will-change: transform` on a layer that scales far. Full-screen reveals animate `scale`, not `clip-path`.
+- `xo-scroll-x` / `xo-scroll-y` have no reduced-motion handling — un-pin them yourself (the ScrollX demo's CSS):
+  ```scss
+  @mixin xo-chapters-static {
+    .xo-chapters { height: auto !important; }
+    .xo-chapters::part(inner) { position: static; height: auto; }
+    .xo-chapters :is(xo-scroll-x-item, xo-scroll-xy-item) { position: relative !important; width: 100% !important; height: 100vh; }
+  }
+  @media (prefers-reduced-motion: reduce) { @include xo-chapters-static; }
+  html[xo-animate-disabled] { @include xo-chapters-static; }
+  ```
+- Never `will-change: transform` on a layer that scales far. Full-screen reveals animate `scale`, not `clip-path` — except one pinned frame per room expanding to full bleed (§4 Expand to full).
 - Expressions on a `display: contents` parent measure 0 — measure a real box.
 - A step inside a nested `xo-trigger="load"` host is also claimed by an enclosing scrub host — put the scrub on a wrapper outside it.
 - `stagger` + `duration` inside scrub keyframes must fit the ruler.

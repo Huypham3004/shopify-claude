@@ -32,6 +32,13 @@ Classes follow the section's BEM (`xo-<name>__*`, styles in `<name>.global.scss`
 17. SVG line draw
 18. Two-row drift band
 19. 3D layouts — helix, ring, fan
+20. Hero — plays in on load, recedes on scroll
+21. Hero slider — autoplay timer, Ken Burns, pause control
+22. Sticky PDP gallery synced to feature copy (`groupImg` + `xo-scroll-target`)
+23. Standard 2-move section head
+24. Small premium moves — footer reveal, add-to-cart flight, card → PDP view transition
+
+Elsewhere: expand to full + scrubbed video and the sticky card stack without a room → `story-patterns.md` §4; curved lookbook, bulge hover, WebGL strength as a story beat → `image-effects.md` §9–10; collection carousel peek rows and PDP media → `component-motion.md` §3; drawers, quick view, mega-menu → `overlays.md`.
 
 ---
 
@@ -44,7 +51,8 @@ What should move?
 │    ├─ many items in a grid / list ────────────── xo-motion-targets + stagger; multi-row → xo-batch (§5)
 │    ├─ text by chars / words / lines ──────────── text-rise / -words / -lines or xo-split (§3, §4)
 │    └─ replay / retract on scroll back ────────── xo-replay / xo-reverse
-├─ First section on page load ───────────────────── xo-trigger="load" + xo-motion-at overlaps (§3)
+├─ First section on page load ───────────────────── xo-trigger="load" + xo-motion-at overlaps (§3); recedes on scroll (§20)
+├─ Rotating campaign hero ───────────────────────── carousel autoplay + timer + Ken Burns + pause (§21)
 ├─ Value tied to scroll (drift, zoom, progress) ─── xo-scrub + xo-motion-keyframes (§16, §11)
 ├─ Section pinned while content changes ─────────── story-patterns.md
 ├─ Inside carousel slide / tab / modal / popover / toggle / collapse ─ xo-trigger="parent" (§6, §9)
@@ -139,7 +147,7 @@ What should move?
 
 - Target a cell wrapper, not the card: the card snippet may own its own hover / `xo-animate` (`animate_enabled`). Never add an xo-motion entrance on top of a snippet that already wraps itself in `xo-animate` — pass `animate_enabled: false` or keep the legacy reveal.
 - `xo-batch`: rows below the fold wait for the shopper. One-row grids can drop it.
-- AJAX pagination / infinite scroll: each appended fragment carries its own `<xo-motion xo-batch>` (`component-motion.md` §4).
+- AJAX pagination / infinite scroll: each appended fragment carries its own `<xo-motion xo-batch>` (`component-motion.md` §5).
 
 ## 6. Testimonials — carousel with per-slide copy
 
@@ -385,6 +393,13 @@ Two rows of display type slide opposite ways as the band crosses the viewport �
 `.xo-drift { display: grid; overflow: clip; }` · `.xo-drift__row { display: flex; width: max-content; white-space: nowrap; }`. Repeat the phrase so each row covers its travel past the viewport edge. Outlined type: fill with the background colour + `-webkit-text-stroke` + `paint-order: stroke fill` (a transparent fill shows every inner contour, e.g. Vietnamese diacritics). Reduced motion: `transform: none !important` on the rows.
 
 ## 19. 3D layouts — helix, ring, fan
+20. Hero — plays in on load, recedes on scroll
+21. Hero slider — autoplay timer, Ken Burns, pause control
+22. Sticky PDP gallery synced to feature copy (`groupImg` + `xo-scroll-target`)
+23. Standard 2-move section head
+24. Small premium moves — footer reveal, add-to-cart flight, card → PDP view transition
+
+Elsewhere: expand to full + scrubbed video and the sticky card stack without a room → `story-patterns.md` §4; curved lookbook, bulge hover, WebGL strength as a story beat → `image-effects.md` §9–10; collection carousel peek rows and PDP media → `component-motion.md` §3; drawers, quick view, mega-menu → `overlays.md`.
 
 ```liquid
 <!-- Ring turning with scroll -->
@@ -403,3 +418,153 @@ Two rows of display type slide opposite ways as the band crosses the viewport �
 - Helix (DNA strand of products, pinned room): `xo-motion-preset="helix"` + `{ radius: 250, pitch: 64, step: 28, turns: 1.25, strands: 2, fade: 0.6 }`.
 - The stage must not have `overflow: hidden` / `opacity` / `filter` (flattens 3D); set item size and stage height in CSS; `backface-visibility` if wanted. Values depend on the item count, so a merchant adding blocks re-lays the ring — cap `max_blocks`.
 - Reduced motion jumps to the end pose — check that the end pose is readable (a ring at `turns` end, a fully open fan).
+
+## 20. Hero — plays in on load, recedes on scroll
+
+A campaign hero that arrives once like a title card, then steps back as the shopper moves on, so the first product row takes the stage (`get_component_example("Motion")`, hero section).
+
+```liquid
+<div class="xo-hero__media">
+  {% render 'image', image: section.settings.image, lazyload: false %}
+</div>
+<{{ motion_tag }} class="xo-hero__exit" xo-scrub="0" xo-start="top top" xo-end="bottom top">
+  <div class="xo-hero__drift" xo-motion-keyframes="{ '0%': { y: 0, opacity: 1 }, '100%': { y: '-14vh', opacity: 0.25 } }">
+    <{{ motion_tag }} class="xo-hero__inner" xo-trigger="load" xo-defaults="{ duration: 1.1, ease: 'expo.out' }">
+      <h1 class="xo-hero__title rte" xo-motion-preset="text-rise-words">{{ section.settings.heading }}</h1>
+      <div class="xo-hero__lead rte" xo-motion-preset="text-rise-lines" xo-motion-at="-=0.9">{{ section.settings.text }}</div>
+      <div class="xo-hero__actions" xo-motion-targets=".xo-hero__btn" xo-motion-from="{ y: 24, opacity: 0, stagger: 0.08 }" xo-motion-at="-=0.9">
+        {%- for block in section.blocks -%}
+          <a class="xo-hero__btn" href="{{ block.settings.link }}" {{ block.shopify_attributes }}>{{ block.settings.label | escape }}</a>
+        {%- endfor -%}
+      </div>
+    </{{ motion_tag }}>
+  </div>
+</{{ motion_tag }}>
+```
+```scss
+@mixin xo-hero-static { .xo-hero__drift { transform: none !important; opacity: 1 !important; } } // the scrub would jump to its faded end
+@media (prefers-reduced-motion: reduce) { @include xo-hero-static; }
+html[xo-animate-disabled] { @include xo-hero-static; }
+```
+- **LCP rule**: the image is a sibling layer outside both hosts — the drift is a keyframes step, hidden until the host builds, so only the copy drifts. The headline is a step too: Lighthouse never defines `<xo-motion>` and picks another LCP element (`theme-integration.md` §4) — say so after `lighthouse-audit`.
+- Numbers: load 1.1 s `expo.out`, lead and CTAs at `-=0.9` (settled ≈ 1.6 s); exit `xo-scrub="0"` to `y: '-14vh'`, `opacity: 0.25` when the hero's bottom reaches the top.
+- Two hosts, two owners: the scrub sits on a parent of the load host, never on the same nodes (`xo-motion.md` §17). `load` plays even when the hero is placed lower — then use the default scroll trigger instead.
+
+## 21. Hero slider — autoplay timer, Ken Burns, pause control
+
+A store with 2–4 campaigns that each deserve the full screen: the timer makes the rotation honest, the slow push-in keeps a still photo alive (`get_component_example("Carousel")`, hero slider sections).
+
+```liquid
+<xo-carousel class="xo-slides__rail" xo-name="slides-{{ section.id }}" xo-loop xo-progress xo-gap="0"
+             {% if section.settings.autoplay %}xo-autoplay="{{ section.settings.autoplay_speed | times: 1000 }}"{% endif %}
+             aria-label="{{ section.settings.heading | escape }}">
+  <xo-carousel-inner><xo-carousel-list>
+    {%- for block in section.blocks -%}
+      <xo-carousel-slide {{ block.shopify_attributes }}>
+        <{{ motion_tag }} class="xo-slides__slide" xo-trigger="parent" xo-defaults="{ duration: 1.1, ease: 'expo.out' }">
+          {%- liquid
+            assign lazy = true
+            if forloop.first
+              assign lazy = false
+            endif
+          -%}
+          <{{ motion_tag }} class="xo-slides__kb" xo-trigger="parent">
+            <div class="xo-slides__img" xo-motion-to="{ scale: 1.1, duration: 7, ease: 'none' }">
+              {% render 'image', image: block.settings.image, lazyload: lazy %}
+            </div>
+          </{{ motion_tag }}>
+          <div class="xo-slides__copy">
+            <h2 class="xo-slides__title rte" xo-motion-preset="text-rise-words" xo-motion-at="0.4">{{ block.settings.heading }}</h2>
+            <a class="xo-slides__cta" href="{{ block.settings.link }}" xo-motion-preset="fade-up" xo-motion-at="-=0.6">{{ block.settings.label | escape }}</a>
+          </div>
+        </{{ motion_tag }}>
+      </xo-carousel-slide>
+    {%- endfor -%}
+  </xo-carousel-list></xo-carousel-inner>
+  <div class="xo-slides__ui">
+    <span class="xo-slides__count"><xo-carousel-page></xo-carousel-page> / <xo-carousel-size></xo-carousel-size></span>
+    <span class="xo-slides__bar" aria-hidden="true"></span>
+    {%- if section.settings.autoplay -%}
+      <button type="button" class="xo-slides__pause" aria-pressed="false">{{ 'sections.slideshow.pause_slideshow' | t }}</button>
+    {%- endif -%}
+    <xo-carousel-prev><button type="button" aria-label="{{ 'sections.slideshow.previous_slideshow' | t }}">…</button></xo-carousel-prev>
+    <xo-carousel-next><button type="button" aria-label="{{ 'sections.slideshow.next_slideshow' | t }}">…</button></xo-carousel-next>
+  </div>
+</xo-carousel>
+```
+```scss
+.xo-slides__bar::after { content: ''; display: block; height: 100%; transform-origin: 0 50%;
+  transform: scaleX(calc(var(--xo-autoplay-progress-raw, 0) / 100)); } // 0..100, freezes while paused
+```
+- The Ken Burns sits on its own nested `parent` host so the 7 s push never anchors the copy (the copy reverses at once when the slide leaves). `lazy` is assigned first because a render argument cannot be an expression (`validate-liquid.py` render-arg rule).
+- Ken Burns as `xo-motion-to` (1 → 1.1) is the LCP-safe form: `to` steps are not hidden before the host builds, while `xo-motion-from="{ scale: 1.1 }"` would hide the first slide's image until then. Never GL on the first slide.
+- Numbers: slide change at the 200 ms default (or `xo-type="fade" xo-speed="600"`), push-in 7 s `none`, title at 0.4 s (after the change is under way), CTA at `-=0.6`.
+- Pause control (WCAG 2.2.2): the button toggles `aria-pressed` and its label (`pause_slideshow` / `play_slideshow`) and calls the carousel element's `pause()` / `play()` — the theme's shared pause script (`theme-integration.md` §3). Autoplay also stops on hover, focus inside, off-screen, hidden tab, and never starts under reduced motion (start the button paused there).
+- `xo-progress` runs every frame while visible: one autoplay timer per viewport.
+- Alternatives: mask transitions `xo-type="nature" | "water" | "urban"` with `xo-speed="1400" xo-easing="linear"` (ambient, so slow is fine); ring timers in the bullets via `xo-render-bullet` with `<xo-circle-bar>`; prev / next as half-screen cursor zones (`component-motion.md` §3 Cursor).
+
+## 22. Sticky PDP gallery synced to feature copy (`groupImg` + `xo-scroll-target`)
+
+A product with a few angles and a column of feature blocks: the picture changes as each feature passes the middle of the screen, no click needed. The range is bound to the feature column, so it stays right when the layout stacks on phones.
+
+```liquid
+{%- liquid
+  assign gallery = product.media | where: 'media_type', 'image'
+  assign n = gallery.size | at_most: 5
+  assign last = n | minus: 1
+  capture stops
+    if n > 1
+      for i in (0..last)
+      assign v = i | times: 100.0 | divided_by: last | round: 1
+      assign a = i | times: 100.0 | divided_by: n | round: 1
+      assign b = i | plus: 1 | times: 100.0 | divided_by: n | minus: 0.5 | round: 1
+      echo "'" | append: a | append: "%': { groupImg: " | append: v | append: " }, '" | append: b | append: "%': { groupImg: " | append: v | append: " }, "
+      endfor
+    endif
+  endcapture
+-%}
+<div class="xo-pdp-story__media">
+  <{{ motion_tag }} xo-scrub="0" xo-scroll-target="#xo-feats-{{ section.id }}" xo-start="top center" xo-end="bottom center">
+    <div class="xo-pdp-story__imgs" {% if n > 1 %}xo-motion-keyframes="{ {{ stops }}ease: 'none' }"{% endif %}>
+      {%- for media in gallery limit: 5 -%}
+        {{ media | image_url: width: 1200 | image_tag: widths: '600, 900, 1200', sizes: '(min-width: 990px) 45vw, 100vw', loading: 'lazy' }}
+      {%- endfor -%}
+    </div>
+  </{{ motion_tag }}>
+</div>
+<div class="xo-pdp-story__feats" id="xo-feats-{{ section.id }}">
+  {%- for block in section.blocks -%}<div class="xo-pdp-story__feat" {{ block.shopify_attributes }}>…</div>{%- endfor -%}
+</div>
+```
+```scss
+.xo-pdp-story__media { position: sticky; top: calc(var(--header-height, 0rem) + 2.4rem); align-self: start; }
+.xo-pdp-story__imgs { display: grid; } .xo-pdp-story__imgs img { grid-area: 1 / 1; }
+```
+- `groupImg` 0..100 shows one child `<img>` by progress (4 images → 0 / 33.3 / 66.7 / 100); two stops with the same value are a hold, so each picture snaps in a 0.5 % window instead of crossfading through the others. The Liquid computes the stops from the merchant's media count, so 2 or 5 images both work; one image renders static (the `stops` string ends with `ease` so it never leaves a trailing comma). Images are direct children (`image_tag`, not the wrapper snippet).
+- Not the PDP's main gallery: this is a story section below the buy area. The buy area stays calm (`choreography.md` §6).
+- Reduced motion / animation off: the last picture shows — keep thumbnails or swatches as real buttons that switch the image, so nothing depends on scrolling.
+
+## 23. Standard 2-move section head
+
+The default head for every non-signature section and the breather after a pinned room: two moves done in ~1.4 s, then the content's own motion takes over.
+
+```liquid
+<{{ motion_tag }} class="xo-featured__head" xo-start="top 80%" xo-defaults="{ duration: 1.1, ease: 'expo.out' }">
+  {%- if section.settings.subheading != blank -%}
+    <p class="xo-featured__subheading" xo-motion-from="{ y: 14, opacity: 0 }">{{ section.settings.subheading | escape }}</p>
+  {%- endif -%}
+  <h2 class="xo-featured__heading rte" xo-motion-preset="text-rise-words" xo-motion-at="-=0.8">{{ section.settings.heading }}</h2>
+</{{ motion_tag }}>
+```
+- A heading without a subheading is one move — the `if` keeps the merchant's blank setting from leaving a dead step. Never add a setting just so the head moves more.
+- When the section follows Theme settings → Animation instead (no designed motion), use the global-settings reveal (§2).
+- After a pin, pair this head with one quiet move (a batch grid, a hover, a marquee) — not another scene.
+
+## 24. Small premium moves — footer reveal, add-to-cart flight, card → PDP view transition
+
+Each is one move with one job; at most one per page outside the signature.
+
+- **Footer revealed from under the page** — the footer content rises from a third of its height as the footer enters (footer group section): `<{{ motion_tag }} xo-scrub="0" xo-start="top bottom" xo-end="bottom bottom">` around `<div class="xo-footer__inner" xo-motion-keyframes="{ '0%': { y: 'container.offsetHeight > window.innerHeight ? 0 : container.offsetHeight / -3', opacity: 0.3 }, '100%': { y: 0, opacity: 1 } }">`. The ternary skips footers taller than the viewport. Reduced motion: in place.
+- **Add-to-cart flight** — `<xo-cart-fly xo-landing xo-speed="900">` placed outside transformed ancestors (body level), `[xo-cart-fly-start]` on the product image inside `xo-product`, `[xo-cart-fly-end]` on the cart icon. Grep the theme first (`xo-cart-fly`): the cart count snippet may already carry the end point. One flight per add; it is feedback that the click worked, so it never blocks the cart drawer opening.
+- **Card → PDP shared image** — `xo-page-transition="media"` / `="title"` on the product card inside `xo-page-transition-card`, `xo-page-transition-product` on the PDP, `@view-transition { navigation: auto; }` inside `@media (prefers-reduced-motion: no-preference)`, plus the small inline head script from `get_component("PageTransition")`. Touches `layout/theme.liquid` and the shared product card — theme-wide, ask first. Browsers without cross-document View Transitions navigate normally.
+- Variant photo swap growing as a circle from the swatch: `xo-product-will-change … xo-view-transition` (`component-motion.md` §3 PDP media).

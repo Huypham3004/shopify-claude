@@ -49,6 +49,41 @@
         "Visible pause control for autoplay",
         "Adds no new xo-animate markup"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "Trang home (index.preset-1.json) có 16 section, design không ghi gì về motion. Lên kế hoạch hiệu ứng cho cả trang cho có cảm giác premium — hero slider, featured collection, image-with-text, collection list, testimonials, featured product, image banner, FAQ, newsletter... Chưa cần viết code.",
+      "expected_output": "Reads choreography.md first; checks design/ markup and design/blueprint-<page>.md for existing motion before planning; proposes a motion law from what the product does and ONE signature moment; returns a plan table (section, role loud/breather/commerce/still, ONE mechanism, trigger, room height desktop/mobile for pins, what stays still, reduced-motion / animate-disabled state); respects budgets: ≤ 4 pinned rooms on a store home, never two in a row, a breather after every loud section, no loud mechanism repeated, plain fades ≤ half; commerce zones (featured collection, collection list, testimonials, featured product) stay calm (hover, light batch, feedback; price never animated beyond a pop on change); hero slider gets a visible pause control and Ken Burns via xo-motion-to (LCP-safe); timing from the grammar (feedback 120-250 ms, hover 0.4-0.5 s, reveals 1.0-1.2 s expo.out); notes merchant reality (block counts vary, images swapped, rooms scale with blocks); asks the user to confirm law / signature / pins (AskUserQuestion, Vietnamese) before writing markup; says where the approved plan is recorded (planner / .agent-state PROGRESS Decisions + one-line section comments); writes no code.",
+      "files": [],
+      "assertions": [
+        "Reads or cites choreography.md",
+        "Checks the design / blueprint for existing motion first",
+        "Names a motion law and one signature moment",
+        "Gives a per-section plan table with role and one mechanism",
+        "At most 4 pinned rooms and none adjacent",
+        "Commerce sections stay calm (no pin / scrub / loop)",
+        "Includes reduced-motion or animate-disabled state per section",
+        "Hero slider autoplay has a visible pause control",
+        "Asks for confirmation before writing markup",
+        "Writes no section markup"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Make the quick view open as a bottom sheet on phones and a fade-up dialog on desktop, with drag-to-close on mobile, and the product info animating in when it opens. Right now clicking Quick view in my new product-card variant does nothing (console says Invalid URL); I passed xo-product-url=\"{{ product.url }}?section_id=quick-view-content\".",
+      "expected_output": "Diagnoses the Invalid URL: the runtime calls new URL(xo-product-url) with no base before its try, so a relative URL throws and the modal never opens — states it is a library bug to report upstream; fixes it with an absolute URL {{ request.origin }}{{ product.url }}?section_id=quick-view-content (request.origin valid in Liquid, same-origin, keeps the Markets locale prefix), noting shop.url works but drops locale / can go cross-origin; extends the existing quick-view modal (groups/overlay/quick-view, modal-content snippet) rather than building a new one, asking before shared-markup changes; xo-modal xo-name=\"quick-view\" xo-animate=\"fade-up\" xo-breakpoints=\"{ 767: { placement: 'bottom-center', animate: 'slide-up' } }\"; xo-modal-pan wrapped on a handle (because the sheet body scrolls vertically) or xo-intentional-axis; content host <{{ motion_tag }} xo-trigger=\"parent\"> inside the loaded quick-view section markup with xo-defaults ~0.4 s quart.out, price and add-to-cart at step 0, stagger amount ≤ 0.2 s, no blur; no xo-animate-ready; notes xo:dom:load for the fetched fragment, role=dialog / aria-modal / aria-labelledby, visible close button + Esc, reduced motion = instant open; mentions xo-modal-pan lives in xo-extras.lazy.min.js; runs validate-liquid.py and a browser check at 390 and 1440 widths.",
+      "files": [],
+      "assertions": [
+        "Explains the relative-URL throw as a library bug",
+        "Uses an absolute URL built with request.origin and product.url",
+        "Uses xo-modal xo-breakpoints for the phone bottom sheet (placement bottom-center, animate slide-up)",
+        "Desktop animate is fade-up",
+        "Uses xo-modal-pan for drag to close",
+        "Content animates with xo-trigger=\"parent\" and a sub-0.5 s duration",
+        "Does not use a nonexistent xo-drawer tag",
+        "Does not add xo-animate-ready",
+        "Mentions dialog a11y (role/aria or focus/Esc)"
+      ]
     }
   ]
 }

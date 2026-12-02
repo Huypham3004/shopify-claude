@@ -12,6 +12,8 @@ Read when a section needs an image hover / transition beyond a CSS scale, a fram
 6. `scramble` text decode
 7. Performance, fallbacks, touch
 8. Edge-lens `smear` — frameless cards in a moving strip (carousel, drag strip, scrub track, shapes)
+9. GL `bend` options, curved lookbook, bulge hover (frameless only)
+10. WebGL strength as a story beat — the photo calms, a quiet field opens
 
 ---
 
@@ -120,12 +122,14 @@ A chain of N pictures = N − 1 stacked frames, each holding (current, next), th
 ## 4. Frameless bend — cursor preview, edge-to-edge strips
 
 `bend` / `wave` shrink the picture inside its box — never on framed images. Fine where there is no frame:
-- Cursor list preview: `xo-cursor` + `xo-cursor-item` containing `[xo-motion-gl="bend rgb-shift"]` (no `xo-motion` needed — the cursor hosts it); the preview bends against the pointer direction. Several `<img>` in the item: the one with the highest computed opacity is drawn — switch rows with `:has(.row:hover)` CSS. Desktop only; the list must work without it.
+- Cursor list preview: a `<div is="xo-cursor">` zone + `xo-cursor-item` containing `[xo-motion-gl="bend rgb-shift"]` (cursor markup: `component-motion.md` §3) (no `xo-motion` needed — the cursor hosts it); the preview bends against the pointer direction. Several `<img>` in the item: the one with the highest computed opacity is drawn — switch rows with `:has(.row:hover)` CSS. Desktop only; the list must work without it.
 - Scroll-velocity strips running edge to edge: a `velocity` host owning several `[xo-motion-gl="bend"]` items (`mode: 'group'` keeps the curve continuous across images; `profile: 'arc'` / `'bulge'` / `'drag'`, `axis: 'x'`).
 
 ## 5. `slices` hover reveal
 
-`xo-motion-preset="slices"` + `xo-motion-preset-options="{ count: 5, axis: 'y', jitter: [25, 75] }"` on a hover step: the step's first child image is hidden at rest and arrives as staggered columns (rows with `axis: 'x'`). The original stays in flow at `opacity: 0` (layout + alt text). Time ruler only — in a scrub room build blinds as one multi-point `polygon()` clip-path instead. Children of a `slices` element are cloned with it — keep animated children outside.
+`xo-motion-preset="slices"` + `xo-motion-preset-options="{ count: 5, axis: 'y', jitter: [25, 75] }"` on a step: the step's first child image is hidden at the start and arrives as staggered columns (rows with `axis: 'x'`; `count` 2–24, `jitter` [min, max] % delay spread, `reverse`). The original stays in flow at `opacity: 0` (layout + alt text). Children of a `slices` element are cloned with it — keep animated children outside.
+- Hover: on a hover host, 0.4–0.5 s.
+- Scrub: it also runs on the scroll ruler — give it a window of the room in fractions, e.g. a scene collapsing into six blinds: `xo-motion-preset="slices" xo-motion-preset-options="{ count: 6, axis: 'y', jitter: [40, 95] }" xo-motion-from="{ duration: 0.2, ease: 'power3.out' }" xo-motion-at="0.4"` (`get_component_example("ScrollY")`, blinds section). Switch the next scene on underneath with an opacity step while the blinds are closed. A multi-point `polygon()` clip-path stays the choice when the blinds must be one shape tuned per stop.
 
 ```liquid
 <div class="xo-card__slices" xo-motion-preset="slices" xo-motion-preset-options="{ count: 5, axis: 'y', jitter: [30, 80] }">
@@ -249,3 +253,103 @@ Room `height: 320–420vh`; sticky `top: 0; height: 100svh`; clip `width: 100%; 
 
 - Cost: rects read only while a card moves; only cards within ~5 lens widths of a rim draw.
 - Reduced motion, no WebGL, bots, non-CORS images: plain `<img>` with the CSS shapes — the domed strip still reads.
+
+## 9. GL `bend` options, curved lookbook, bulge hover (frameless only)
+
+`xo-motion-gl="bend"` (combinable with `rgb-shift`, `zoom`, `wave`, `noise`, never with the in-frame effects of §2) curves the picture and projects it with perspective, so it only ever **shrinks inside its box** — on a framed card the background and wobbling edges show. Frameless media only: an editorial index, a lookbook of full photos, a campaign strip.
+
+| Option (`xo-motion-gl-options`) | Default | Effect |
+|---|---|---|
+| `profile` | `'arc'` | `'arc'` = the middle sinks like a curved screen; `'bulge'` = edges recede, middle swells; `'drag'` = in-plane lag along the axis |
+| `mode` | `'group'` when one host owns several GL elements, else `'self'` | `group`: one curve across all images of the host (a row bends as one curtain); `self`: each image in its own rect |
+| `axis` | `'x'` | `'x'` horizontal strips, `'y'` vertical strips / floating frames, `'xy'` |
+| `frame` | the owning host | `'viewport'` or a `closest()` selector — the box the group curve is measured on |
+| `amount` | 1 | multiplies the base strengths; per-effect overrides `bend`, `rgb`, `zoom` |
+| `perspective` · `shade` | 2 · 0.2 | camera distance (relative), slope shading |
+
+Drivers write `--xo-gl`: `xo-trigger="velocity"` (+ `xo-velocity-signed` so the curve flips with the scroll direction), `pointer`, a scrub, or a hover host. At rest the canvas hides and the real `<img>` shows: 0 rAF.
+
+**Curved lookbook** — a pinned horizontal track of frameless photos that curves like a cinema screen only while the shopper scrolls fast, then lies flat (motion demo, WebGL section):
+
+```liquid
+<{{ motion_tag }} class="xo-look__room" xo-scrub="0.5" xo-start="top top" xo-end="bottom bottom" style="--beats: {{ section.blocks.size | plus: 2 }}">
+  <div class="xo-look__stage">
+    <div class="xo-look__track" xo-motion-keyframes="{ '3%': { x: 0 }, '97%': { x: 'Math.min(0, this.parentElement.offsetWidth - this.lastElementChild.offsetLeft - this.lastElementChild.offsetWidth)' } }">
+      <h2 class="xo-look__intro rte">{{ section.settings.heading }}</h2>
+      <{{ motion_tag }} class="xo-look__row" xo-trigger="velocity" xo-velocity-signed>
+        {%- for block in section.blocks -%}
+          <figure class="xo-look__fig" xo-motion-gl="bend" xo-motion-gl-options="{ frame: 'viewport', amount: 1.6 }" {{ block.shopify_attributes }}>
+            {{ block.settings.image | image_url: width: 1200 | image_tag: widths: '600, 900, 1200', sizes: '40vh', crossorigin: 'anonymous' }}
+          </figure>
+        {%- endfor -%}
+      </{{ motion_tag }}>
+    </div>
+  </div>
+</{{ motion_tag }}>
+```
+```scss
+.xo-look__room { height: calc(var(--beats) * 70vh); }
+.xo-look__stage { --h: min(64svh, 118vw); position: sticky; top: 0; height: 100svh; overflow: clip; }
+.xo-look__track, .xo-look__row { display: flex; align-items: center; gap: 1.2rem; width: max-content; height: 100%; }
+.xo-look__fig { width: calc(var(--h) * 2 / 3); height: var(--h); border-radius: 1.2rem; overflow: hidden; } // width from height: WebKit sizes max-content from the image's intrinsic width
+@include media('<md') { .xo-look__stage { --h: 58svh; } }
+```
+- The track keeps measuring the last child, so a merchant adding blocks lengthens the room (`--beats`). The velocity host sits inside the scrub track — two hosts, two owners. Reduced motion / no WebGL: flat photos; still ship the static fallback (`story-patterns.md` §6).
+- Free-floating variant: each frame its own `xo-trigger="velocity" xo-velocity-signed` host with `{ profile: 'drag', axis: 'y', amount: 0.5 }`.
+
+**Bulge hover** — the picture swells toward the pointer like a lens; frameless tiles only:
+
+```liquid
+<{{ motion_tag }} class="xo-tile" xo-trigger="hover">
+  <figure class="xo-tile__fig" xo-motion-gl="bend zoom rgb-shift" xo-motion-gl-options="{ profile: 'bulge', bend: 0.3, rgb: 0.008 }"
+          xo-motion-keyframes="{ '0%': { '--xo-gl': 0 }, '100%': { '--xo-gl': 1 }, duration: 0.45, ease: 'power3.out' }">
+    {{ block.settings.image | image_url: width: 900 | image_tag: loading: 'lazy', crossorigin: 'anonymous' }}
+  </figure>
+</{{ motion_tag }}>
+```
+0.45 s in on `power3.out`. Desktop only — never the only way to see a price or a second image.
+
+**Velocity-only ripple strip** — a drifting row of product cards whose pictures shiver like water only while the page moves fast: a plain scrub drifts the track; inside it a `xo-trigger="velocity" xo-velocity-signed xo-velocity-max="2.6"` host owns the cards, each image wrapper `xo-motion-gl="liquid rgb-shift"` `{ follow: 0, liquid: 0.045, axis: 'x', rgb: 0.01, speed: 0.7 }`. In-frame, so framed product cards are fine; it answers the shopper without looping (no pause control). It is still a commerce zone — keep the card's price and quick add as plain DOM.
+
+## 10. WebGL strength as a story beat — the photo calms, a quiet field opens
+
+In a pinned room, `--xo-gl` is a narrative dial: rise, hold, fall. One merchant photo, one effect, and the scroll tells the story; nothing is registered to the picture, so any upload works, and the room resolves to the untouched photo.
+
+**Wind rises, then the water stills** (halcyon, `showcase-studies.md` §5; room 460vh, 420vh on phones):
+
+```liquid
+<{{ motion_tag }} class="xo-calm-room" xo-scrub="0.5" xo-start="top top" xo-end="bottom bottom">
+  <div class="xo-calm-room__stage">
+    <figure class="xo-calm-room__photo" xo-motion-gl="liquid" xo-motion-gl-options="{ follow: 0, liquid: 0.075, scale: 1.25, speed: 0.9, axis: 'x', drag: 0 }"
+            xo-motion-keyframes="{ '0%': { '--xo-gl': 0 }, '4%': { '--xo-gl': 0, ease: 'sine.in' }, '20%': { '--xo-gl': 1 }, '36%': { '--xo-gl': 1, ease: 'sine.inOut' }, '80%': { '--xo-gl': 0 } }">
+      {{ section.settings.image | image_url: width: 2000 | image_tag: widths: '1000, 1500, 2000', sizes: '100vw', crossorigin: 'anonymous' }}
+    </figure>
+    <i class="xo-calm-room__shade" aria-hidden="true" xo-motion-keyframes="{ '0%': { opacity: 0.25 }, '20%': { opacity: 0.85 }, '36%': { opacity: 0.85 }, '80%': { opacity: 0.35 } }"></i>
+    <h2 class="xo-calm-room__title rte" xo-motion-keyframes="{ '0%': { opacity: 0, y: '30%' }, '80%': { opacity: 0, y: '30%' }, '90%': { opacity: 1, y: '0%' } }">{{ section.settings.heading }}</h2>
+  </div>
+</{{ motion_tag }}>
+```
+- Beats: calm 0–4 %, rise on `sine.in` to full by 20 %, hold to 36 %, fall on `sine.inOut` to still by 80 %, then the plain photo holds while the copy lands (80–90 %). The shade follows the same stops.
+- The copy is the product's claim at the still point (a skincare "calm", an audio "quiet"); if the beat means nothing for the product, it is decoration.
+- Never the first section's LCP image (shader compile = one long frame). Reduced motion: the still photo with the title — the end frame is the static design.
+
+**A quiet field opening from an editable focal point** (aether, `showcase-studies.md` §6): the same upload twice — the noisy copy under `liquid` fading 1 → 0, a calm copy (graded in CSS, no second upload) revealed by a growing circle whose centre comes from section settings:
+
+```liquid
+<div class="xo-quiet__stage" style="--fx: {{ section.settings.focal_x }}%; --fy: {{ section.settings.focal_y }}%;"
+     xo-motion-keyframes="{ '0%': { '--qf': 0 }, '10%': { '--qf': 0, ease: 'power2.in' }, '16%': { '--qf': 5, ease: 'sine.inOut' }, '76%': { '--qf': 125 } }">
+  <figure class="xo-quiet__noise" xo-motion-gl="liquid" xo-motion-gl-options="{ follow: 0, liquid: 0.05, scale: 1.4, speed: 1.4, axis: 'x', drag: 0 }"
+          xo-motion-keyframes="{ '0%': { '--xo-gl': 1 }, '12%': { '--xo-gl': 1, ease: 'sine.inOut' }, '76%': { '--xo-gl': 0 } }">
+    {{ section.settings.image | image_url: width: 2000 | image_tag: sizes: '100vw', crossorigin: 'anonymous' }}
+  </figure>
+  <div class="xo-quiet__field" aria-hidden="true">{{ section.settings.image | image_url: width: 2000 | image_tag: sizes: '100vw', alt: '' }}</div>
+</div>
+```
+```scss
+@property --qf { syntax: '<number>'; inherits: true; initial-value: 0; }
+.xo-quiet__field { position: absolute; inset: 0; clip-path: circle(calc(var(--qf) * 1%) at var(--fx, 50%) var(--fy, 40%)); }
+.xo-quiet__field img { filter: saturate(0.6) brightness(1.05); } // static grade, never animated
+```
+- `focal_x` / `focal_y` are `range` settings (0–100, step 1) with a sensible default (50 / 40) — or read the merchant's `image.presentation.focal_point` — never a constant fitted to the demo photo.
+- `--qf` is written on the stage step and read below it. The full-frame `circle()` is the one large clip-path allowed in this room (a single pinned frame, nothing else clipped or filtered there, `xo-motion.md` §14).
+- Reduced motion: the calm field fills the frame and the noise is off — that end frame is the static design.
