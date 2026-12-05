@@ -122,6 +122,14 @@ def resolve(design_name, ported, state_text):
     if design_name in ported:
         return {"src_section": design_name, "how": "exact name match"}
 
+    # SECTION-MAP.md (written by /autopilot `map add`) is authoritative and may point outside
+    # src/sections/ — a theme main section (src/pages/article/main-article) or a group. Those are ported
+    # too; the section type is the folder name.
+    m = re.search(r'^- `([a-z0-9][a-z0-9-]*)` ← design `' + re.escape(design_name) + r'` · `([^`]+)`',
+                  state_text, re.M)
+    if m:
+        return {"src_section": m.group(1), "how": f"SECTION-MAP → {m.group(2)}"}
+
     # A rename gets written down in either direction, so look for both:
     #   src ← design : "`collection-page-title` ← design `plp-hero`"
     #   design → src : "design `plp-hero` → RESTYLE of existing `collection-page-title`"
