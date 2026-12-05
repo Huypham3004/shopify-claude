@@ -12,6 +12,27 @@
             "command": "node .claude/hooks/skill-reminder.cjs"
           }
         ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/skills/autopilot/scripts/autopilot-guard.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/skills/autopilot/scripts/autopilot-stop.sh",
+            "timeout": 15
+          }
+        ]
       }
     ]
   },
