@@ -66,6 +66,7 @@ One row per section, written before any markup. Columns:
 | Loud mechanism repeated | never on one page | the second iris wipe is a template; grammar moves (2-move head, batch, hover) repeat by design |
 | After every loud section | one breather: a 2-move head + one batch, hover or marquee | the eye needs a flat beat to register the last scene |
 | Commerce zones | hover + light batch + feedback only | the shopper is comparing prices; motion there competes with the decision |
+| Theme section stack on (`html.xo-section-stack`) | the stack IS the page's signature: 0 pinned rooms inside stacked sections; a section that needs its own room passes `stack_ignore: true` | every stacked section is already a pinned panel — a room inside one is a pin inside a pin (`design-to-liquid/references/theme-features.md` §4) |
 | Plain fades | ≤ 50 % of the moving steps; never one 0.6 s fade-up repeated down the page | a fade is the absence of a decision |
 | Signature moments | one per page | it only reads as special if nothing else competes |
 
