@@ -1,6 +1,6 @@
 ---
 name: git
-description: Scoped commit workflow for this Shopify theme port. Scans dirty files, groups them by scope (skill / section / snippet / block / config / state / root), drafts a Conventional-Commit message in the project's style, runs light pre-commit gates, then commits ONE scope per invocation after user approval. Always surfaces a preview and asks before committing — never silent. After committing it asks (via AskUserQuestion) whether to PUSH, commit the next scope, or stop. NEVER amends or bypasses hooks, and never pushes automatically — push runs only on your explicit choice in that prompt (never `--force`). Invoke whenever the user says "/git", "commit", "let's commit", "make a commit", "stage and commit", "tạo commit", or wants to checkpoint work before continuing.
+description: Scoped commit workflow for this Shopify theme port. Scans dirty files, groups them by scope (skill / section / snippet / block / config / state / root), drafts a Conventional-Commit message in the project's style, runs light pre-commit gates, then commits ONE scope per invocation after user approval. Always surfaces a preview and asks before committing — never silent. After committing it asks (via AskUserQuestion) whether to PUSH, commit the next scope, or stop. NEVER amends or bypasses hooks, and never pushes automatically — push runs only on your explicit choice in that prompt (never `--force`). Also owns the NON-interactive per-issue committer an active /autopilot run calls (`scripts/autopilot-commit.py`, one commit per issue, never pushes). Invoke whenever the user says "/git", "commit", "let's commit", "make a commit", "stage and commit", "tạo commit", or wants to checkpoint work before continuing.
 argument-hint: "[scope-fuzzy] | --all"
 ---
 
@@ -37,6 +37,8 @@ Commit captain for the base-3 Shopify theme port. One scope per commit. Surfaces
 - ❌ NEVER `--no-verify` / `--no-gpg-sign` (no hook bypass)
 - ❌ NEVER auto-commit secret files (`.env`, `*.key`, `credentials*`, `*.pem`)
 - ❌ NEVER bundle `shopify/` compiled output silently — always warn (it's typically built, not authored)
+
+> **One exception — an active `/autopilot` run.** The run commits each finished issue through `scripts/autopilot-commit.py` without asking (see "Autopilot mode" below). The user delegated those commits by starting the run; everything else here still holds for it — no push, no amend, no hook bypass, no secrets, no `shopify/`.
 
 ---
 
@@ -406,6 +408,10 @@ Entry pre-flight: confirm `design/.git` exists; if not, bail with "`design/` is 
 
 ---
 
+## Autopilot mode — one commit per issue, no questions
+
+An active `/autopilot` run (questions blocked, ~150 issues) can't use the interactive flow above, so it commits each closed issue through `scripts/autopilot-commit.py`, called by `autopilot-state.py commit <NNN>` — never by you directly. One issue = one commit on the run's branch, staged from `src/` · `theme-config/` · `.agent-state/` · `vite.config.js` only, message `<type>(<scope>): <issue title> (autopilot NNN)`, same safety as here (empty index first, secret block, hooks run, no amend, no co-author, **never pushes**). It refuses when no run holds the LOCK. Staging rules, message rules and exit codes: `references/autopilot-mode.md`.
+
 ## Karpathy self-check (run after each commit)
 
 1. ✅ Single scope — `git diff <hash>~..<hash> --name-only` paths all share the scope's prefix
@@ -437,6 +443,7 @@ If any fails → surface to user, do NOT claim success.
 | Mode-change only (chmod)                                   | Skip — usually noise, suggest `git update-index --chmod` separately |
 | Commit message rejected by hook (e.g. commitlint)          | Read the hook error, propose a fix to the message, re-ask user                          |
 | Submodule pointer change                                   | This project has no submodules — if one appears, treat as `root` scope and surface to user |
+| User runs `/git` while an `/autopilot` run is active        | Its questions are blocked by the run's guard hook — say so and suggest `/autopilot stop` (or `touch .agent-state/autopilot/STOP`) first, then `/git` |
 
 ---
 
