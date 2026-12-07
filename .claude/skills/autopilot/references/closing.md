@@ -24,6 +24,10 @@ Full log: .agent-state/autopilot/decisions.md (<n> entries)
 | Design preset | Slot | Templates | Groups wired |
 | Design section | src | Reused / extended / new |
 
+## Commits
+<n> commits on `<branch>` since `<start_commit>` — `git log --oneline <start_commit>..HEAD` · unpushed | commits off (<why>)
+Left uncommitted: <paths the committer printed as left out> | none
+
 ## Quality
 Final gate: build ✅ · validate-schema ✅ · validate-liquid ✅ · validate-templates ✅ · Theme Store scan ✅
 Pre-existing errors left untouched (BASELINE.json): <n> — listed, not fixed
@@ -45,5 +49,5 @@ Pre-existing errors left untouched (BASELINE.json): <n> — listed, not fixed
 - Store objects per slot: <menus / collections / products / blogs / pages the templates reference by handle> | none
 - `/editor-qa <section>` — <one-line recipe per new section: which blocks to add, which settings to flip>
 - `/lighthouse-audit <storefront-url>` · `/keyboard-qa <preview-url>` once pushed to a store
-- `/git` to commit (autopilot never commits) · `/design-sync` if the design moved past `design_head`
+- Push the run's commits when you're happy with them (`git push`, or open a PR) — autopilot never pushes · `/git` for anything listed as left uncommitted · `/design-sync` if the design moved past `design_head`
 ```

@@ -20,6 +20,14 @@ Usage: python3 .claude/skills/autopilot/scripts/autopilot-state.py <cmd> [args]
     active                       exit 0 when a run owns the theme (LOCK + status running)
     add-cost <usd>               add to GOAL spent_usd (runner)
 
+  Git (one commit per issue — the git skill's scripts/autopilot-commit.py)
+    git-check [--record] [--off] exit 0 = clean (or commits off / not a git repo -> commit: off) · 6 = uncommitted
+                                 changes under src/, theme-config/, .agent-state/, vite.config.js that are not
+                                 the run's own state (listed) — they would ride along in the next issue commit.
+                                 --record writes GOAL branch + start_commit (first time only); --off sets commit: off
+    commit <NNN> [--blocked] [--dry-run]
+                                 commit the issue's changes (exit codes: the git script's header)
+
   Issues
     next                         print the issue to work on: a claimed one first, else the frontier
                                  (ready, every blocked_by done|wontfix, lowest number)
@@ -45,9 +53,14 @@ Usage: python3 .claude/skills/autopilot/scripts/autopilot-state.py <cmd> [args]
   Gates (each exits 0 = pass)
     gate tokens                  build + validate-schema --all --theme (new errors only)
     gate port <design-name>...   every name mapped in SECTION-MAP, path exists, validate-schema
-                                 (--strict for src/sections) + validate-liquid on it, then build
+                                 (--strict for src/sections) + validate-liquid on it, its design skin rules carried
+                                 over (skin-coverage.py — no-op when the theme has no skin setting), then build
     gate templates [path...]     validate-templates on the paths (default --all), then build
     gate review                  scan-feedback.py: no FAIL verdict that the baseline did not have
+    gate feature <skin|section-stack> [preset-N=value ...]
+                                 theme feature wired: setting in the compiled settings_schema (skin: every
+                                 value listed is an option), theme.liquid reads it, each preset-N.js sets the
+                                 value (skin name | none · on | off), validate-schema --theme new errors only, build
     gate final                   validators --all + templates --all + build + review, new errors only,
                                  + structural check
     check                        structural check of the state (stale claims, missing logs)
@@ -88,6 +101,7 @@ V_SCHEMA = SKILLS / "design-to-liquid/scripts/validate-schema.py"
 V_LIQUID = SKILLS / "design-to-liquid/scripts/validate-liquid.py"
 V_TEMPLATES = SKILLS / "design-to-liquid/scripts/validate-templates.py"
 SCAN_PAGE = SKILLS / "build-page/scripts/scan-page.py"
+SKIN_COV = SKILLS / "design-to-liquid/scripts/skin-coverage.py"
 SCAN_FEEDBACK = SKILLS / "theme-store-review/scripts/scan-feedback.py"
 PY = sys.executable or "python3"
 
@@ -193,6 +207,9 @@ budget_iterations: 200
 spent_usd: 0
 max_attempts: 3
 team_size: 1
+commit: on
+branch:
+start_commit:
 ---
 # Goal — autopilot port of design/ into this theme
 
@@ -221,6 +238,7 @@ def cmd_init(_):
         "LOG.md": "# Log — autopilot (append-only, newest last)\n",
         "HANDOFF.md": "# Handoff — autopilot\nStatus: initialised\n",
         "decisions.md": "# Decisions made for the user (D-NNN)\n",
+        ".gitignore": "# run-ephemeral files — never committed (git skill autopilot-commit.py skips them too)\nLOCK\nSTOP\n.build.lock\n.stop-state\nrunner.log\nruns/\n",
     }.items():
         f = AP / name
         if not f.exists():
@@ -258,6 +276,30 @@ def parse_page_name(fn: str) -> tuple[str, str | None, bool]:
     return base, suffix, state
 
 
+FEATURE_SETTING = {"skin": "skin", "section-stack": "section_stack"}
+
+
+def scan_features(pages) -> dict:
+    """Theme-level <html> flags across storefront pages (scan-page.py `html` key): which features the theme must
+    expose. A feature counts only when a real page turns it on — CSS for it in design/ is not enough."""
+    out = {"skin": {}, "radius": {}, "stack": {}, "unknown": set()}
+    for pg in pages:
+        base, suffix, state = parse_page_name(pg["page"])
+        if state or base not in TEMPLATE_OF:
+            continue
+        dp = suffix or "default"
+        h = pg.get("html") or {}
+        f = h.get("features") or {}
+        if f.get("skin"):
+            out["skin"].setdefault(dp, set()).add(f["skin"])
+        if f.get("radius"):
+            out["radius"].setdefault(dp, set()).add(f["radius"])
+        if f.get("section_stack"):
+            out["stack"].setdefault(dp, []).append(pg["page"])
+        out["unknown"].update(h.get("unknown") or [])
+    return out
+
+
 def cmd_scan(_):
     if not SCAN_PAGE.is_file():
         sys.exit(f"missing {SCAN_PAGE.relative_to(ROOT)}")
@@ -285,6 +327,12 @@ def cmd_scan(_):
     print(f"sections in <main>: {len(secs)} · already resolvable: {sum(1 for v in secs.values() if v and 'not' not in v and 'ambig' not in v)}")
     print(f"groups outside <main>: {', '.join(sorted(groups)) or '-'}")
     print(f"image mode: {pages[0].get('image_mode') if pages else '-'}")
+    ft = scan_features(pages)
+    skins = sorted({x for v in ft["skin"].values() for x in v})
+    print(f"theme features: skin {', '.join(f'{dp}={sorted(v)}' for dp, v in ft['skin'].items()) if skins else 'none'}"
+          f" · section-stack {'on ' + ', '.join(p for v in ft['stack'].values() for p in v) if ft['stack'] else 'none'}")
+    if ft["unknown"]:
+        print(f"WARN unknown <html> flags (no recipe — review at seed, theme-features.md §Unknown): {', '.join(sorted(ft['unknown']))}")
     print(f"wrote {(AP / 'SCAN.json').relative_to(ROOT)}")
 
 
@@ -372,16 +420,50 @@ def cmd_seed(argv):
         made.append(p)
         return p.name[:3]
 
+    ft = scan_features(pages)
+
+    def radius_note(dp):
+        r = sorted(ft["radius"].get(dp, set()))
+        return f"; corner_radius: {r[0]} (html xo-border-radius--{r[0]})" if len(r) == 1 else ""
+
     tok = {}
     tok["default"] = mk(id=nxt(), slug="tokens-default", title=f"Tokens: design Default -> {slot_of['default']}",
                         phase="tokens", skill="design-to-liquid",
-                        args=f"Step 0 only — map the design's Default tokens into {slot_of['default']}",
+                        args=f"Step 0 only — map the design's Default tokens into {slot_of['default']}" + radius_note("default"),
                         blocked_by=["001"], gate=f"{GATE} tokens", group="default")
     for sfx in suffixes:
         tok[sfx] = mk(id=nxt(), slug=f"tokens-{sfx}", title=f"Tokens: design preset {sfx} -> {slot_of[sfx]}",
                       phase="tokens", skill="design-to-liquid",
-                      args=f"Step 0 only — map the design preset `{sfx}` (html.xo-preset-{sfx} / styles/presets/{sfx}.scss) into {slot_of[sfx]}",
+                      args=f"Step 0 only — map the design preset `{sfx}` (html.xo-preset-{sfx} / styles/presets/{sfx}.scss) into {slot_of[sfx]}" + radius_note(sfx),
                       blocked_by=[tok["default"]], gate=f"{GATE} tokens", group=f"preset-{sfx}")
+
+    # Theme features: seeded ONLY when a design page turns them on — a base theme ships neither setting.
+    feat = []
+    all_tok = list(tok.values())
+    skins = sorted({x for v in ft["skin"].values() for x in v})
+    if skins:
+        vals = {dp: (sorted(ft["skin"][dp])[0] if dp in ft["skin"] else "none") for dp in design_presets}
+        multi = [dp for dp, v in ft["skin"].items() if len(v) > 1]
+        if multi:
+            print(f"WARN design presets with more than one skin: {', '.join(multi)} — the first is used; log a D-NNN")
+        pairs = " ".join(f"{slot_of[dp]}={vals[dp]}" for dp in design_presets)
+        feat.append(mk(id=nxt(), slug="feature-skin", title="Theme feature: skin (" + ", ".join(skins) + ")",
+                       phase="feature", skill="design-to-liquid",
+                       args=f"theme feature `skin` — design-to-liquid references/theme-features.md §Skin. Options: none, "
+                            f"{', '.join(skins)}. Slot values: {pairs}. Port the skin() mixins + styles/skins/*.scss now; "
+                            f"each section's skin blocks travel with its port",
+                       blocked_by=all_tok, gate=f"{GATE} feature skin {pairs}", group="default"))
+    if ft["stack"]:
+        on_tpl = sorted({TEMPLATE_OF[parse_page_name(pg)[0]][1] for v in ft["stack"].values() for pg in v})
+        pairs = " ".join(f"{slot_of[dp]}={'on' if dp in ft['stack'] else 'off'}" for dp in design_presets)
+        feat.append(mk(id=nxt(), slug="feature-section-stack", title="Theme feature: section stack",
+                       phase="feature", skill="design-to-liquid",
+                       args=f"theme feature `section_stack` — design-to-liquid references/theme-features.md §Section stack. "
+                            f"On in the design for: {', '.join(p for v in ft['stack'].values() for p in v)}. "
+                            f"Allowed templates: {', '.join(on_tpl)}. Slot values: {pairs}",
+                       blocked_by=all_tok, gate=f"{GATE} feature section-stack {pairs}", group="default"))
+    if ft["unknown"]:
+        print(f"WARN unknown <html> flags {', '.join(sorted(ft['unknown']))} — no feature issue seeded; review at Step 3.4")
 
     grp = {}
     gorder = sorted(grp_variants, key=lambda g: (0 if g.startswith("header") else 1 if g.startswith("footer") else 2, g))
@@ -389,7 +471,7 @@ def cmd_seed(argv):
         grp[g] = mk(id=nxt(), slug=f"group-{g}", title=f"Group: port {g} (override in place)",
                     phase="group", skill="design-to-liquid",
                     args=f"{g} — section group outside <main>; follow the group port ladder (header-port / footer-port / modals)",
-                    blocked_by=[tok["default"]], gate=f"{GATE} port {g}", design=[g], group="default")
+                    blocked_by=[tok["default"]] + feat, gate=f"{GATE} port {g}", design=[g], group="default")
 
     port = {}
     for s, pgs in sec_pages.items():
@@ -399,7 +481,7 @@ def cmd_seed(argv):
                      phase="port", skill="design-to-liquid",
                      args=f"{s}" + (f" (design siblings: {', '.join(variants)})" if variants else "")
                           + f" — used on {', '.join(uniq[:6])}{' …' if len(uniq) > 6 else ''}",
-                     blocked_by=[tok["default"]], gate=f"{GATE} port {s}", design=[s], group="default")
+                     blocked_by=[tok["default"]] + feat, gate=f"{GATE} port {s}", design=[s], group="default")
 
     wire = {}
     for dp in design_presets:
@@ -471,7 +553,7 @@ def cmd_seed(argv):
     rows = "\n".join(
         f"| {dp} | {slot_of[dp]} | {', '.join(p for p, d, _ in tpl_pages if d == dp)} |" for dp in design_presets)
     txt = plan.read_text(encoding="utf-8")
-    txt = re.sub(r"(\| Design preset \| Slot \| Pages \|\n\|---\|---\|---\|\n)", r"\1" + rows.replace("\\", "\\\\") + "\n", txt, 1)
+    txt = re.sub(r"(\| Design preset \| Slot \| Pages \|\n\|---\|---\|---\|\n)", r"\1" + rows.replace("\\", "\\\\") + "\n", txt, count=1)
     txt = txt.replace("## Skipped pages\n", "## Skipped pages\n" + "".join(f"- {s}\n" for s in skipped), 1)
     plan.write_text(txt, encoding="utf-8")
     print(f"seeded {len(made)} issues · presets {', '.join(f'{k}->{v}' for k, v in slot_of.items())} · "
@@ -714,6 +796,59 @@ def cmd_add_cost(argv):
     set_fm(GOAL, spent_usd=f"{float(g.get('spent_usd', 0) or 0) + float(argv[0]):.4f}")
 
 
+# ---------------------------------------------------------------- git
+GIT_PATHS = ["src", "theme-config", ".agent-state", "vite.config.js"]
+COMMITTER = SKILLS / "git/scripts/autopilot-commit.py"
+
+
+def git_out(*args) -> tuple[int, str]:
+    r = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
+    return r.returncode, r.stdout.strip()
+
+
+def cmd_git_check(argv):
+    g = goal()
+    if "--off" in argv:
+        set_fm(GOAL, commit="off")
+        print("commits off for this run (GOAL.md commit: off)")
+        return 0
+    if git_out("rev-parse", "--is-inside-work-tree")[0] != 0:
+        set_fm(GOAL, commit="off")
+        print("not a git repository — commits off for this run")
+        return 0
+    if g.get("commit", "on") == "off":
+        print("commits off for this run")
+        return 0
+    if "--record" in argv:
+        if not g.get("branch"):
+            set_fm(GOAL, branch=git_out("rev-parse", "--abbrev-ref", "HEAD")[1])
+        if not g.get("start_commit"):
+            set_fm(GOAL, start_commit=git_out("rev-parse", "--short", "HEAD")[1] or "none")
+    _, out = git_out("status", "--porcelain", "-uall", "--", *GIT_PATHS)
+    # The run's own state (autopilot/ + SECTION-MAP) is committed with its issues — only foreign changes count.
+    dirty = [l for l in out.splitlines()
+             if l and not l[3:].startswith(".agent-state/autopilot/") and l[3:] != ".agent-state/SECTION-MAP.md"]
+    g = goal()
+    print(f"branch {git_out('rev-parse', '--abbrev-ref', 'HEAD')[1]} (run: {g.get('branch') or '-'}) · "
+          f"start {g.get('start_commit') or '-'}")
+    if dirty:
+        print(f"{len(dirty)} uncommitted change(s) the next issue commit would sweep in:")
+        print("\n".join("  " + l for l in dirty[:40]) + ("\n  …" if len(dirty) > 40 else ""))
+        return 6
+    print("clean")
+    return 0
+
+
+def cmd_commit(argv):
+    if not argv:
+        sys.exit("usage: commit <NNN> [--blocked] [--dry-run]")
+    if not COMMITTER.is_file():
+        print(f"{COMMITTER.relative_to(ROOT)} missing — update .claude (pnpm update-claude); nothing committed")
+        return 2
+    r = subprocess.run([PY, str(COMMITTER), *argv], cwd=ROOT)
+    return r.returncode
+
+
 # ---------------------------------------------------------------- section map
 def map_entries() -> dict[str, str]:
     out = {}
@@ -871,6 +1006,18 @@ def new_errors(name: str, rc: int, out: str) -> list[str]:
     return fresh or ([] if base else [f"{name}: exit {rc} (no error line matched)"])
 
 
+def skin_check(*args) -> list[str]:
+    """skin-coverage.py: [] when the theme has no skin setting (feature off) or every checked unit carries its skin
+    rules; otherwise the missing lines."""
+    if not SKIN_COV.is_file():
+        return []
+    rc, out = run([PY, str(SKIN_COV), *args])
+    if rc == 0:
+        return []
+    lines = [l.strip() for l in out.splitlines() if l.strip().startswith("✗") or "MISSING" in l]
+    return lines or [f"skin-coverage exit {rc}"]
+
+
 def report(results: list[tuple[str, list[str]]]) -> int:
     bad = 0
     for name, errs in results:
@@ -886,7 +1033,7 @@ def report(results: list[tuple[str, list[str]]]) -> int:
 
 def cmd_gate(argv):
     if not argv:
-        sys.exit("gate tokens|port|templates|review|final")
+        sys.exit("gate tokens|feature|port|templates|review|final")
     kind, rest = argv[0], argv[1:]
     results = []
     if kind == "tokens":
@@ -914,6 +1061,7 @@ def cmd_gate(argv):
                 results.append((f"schema {path}", [] if rc == 0 or (pre and not errs) else errs or [f"exit {rc}"]))
             rc, out = run([PY, str(V_LIQUID), path])
             results.append((f"liquid {path}", [] if rc == 0 else sorted(err_lines(out)) or [f"exit {rc}"]))
+        results.append(("skin rules carried over", skin_check(*rest)))
         rc, out = build()
         results.append(("build", [] if rc == 0 else [out.strip().splitlines()[-1] if out.strip() else f"exit {rc}"]))
     elif kind == "templates":
@@ -930,11 +1078,55 @@ def cmd_gate(argv):
             results.append(("theme-store-review", []))
         else:
             results.append(("theme-store-review FAIL items", new_errors("review", *res)))
+    elif kind == "feature":
+        if not rest or rest[0] not in FEATURE_SETTING:
+            sys.exit(f"gate feature <{'|'.join(FEATURE_SETTING)}> [preset-N=value ...]")
+        name, sid = rest[0], FEATURE_SETTING[rest[0]]
+        want = dict(x.split("=", 1) for x in rest[1:] if "=" in x)
+        rc, out = build()
+        results.append(("build", [] if rc == 0 else [out.strip().splitlines()[-1] if out.strip() else f"exit {rc}"]))
+        errs, setting = [], None
+        try:
+            for grp_ in json.loads((ROOT / "shopify/config/settings_schema.json").read_text(encoding="utf-8")):
+                for st in grp_.get("settings", []):
+                    if st.get("id") == sid:
+                        setting = st
+        except (OSError, ValueError) as e:
+            errs.append(f"shopify/config/settings_schema.json unreadable: {e}")
+        if setting is None:
+            errs.append(f"no theme setting `{sid}` in the compiled settings_schema (add a src/config/global-schema file)")
+        elif name == "skin":
+            opts = {o.get("value") for o in setting.get("options", [])}
+            for v in sorted({v for v in want.values()} | {"none"}):
+                if v not in opts:
+                    errs.append(f"setting `skin` has no option `{v}`")
+        results.append((f"setting {sid}", errs))
+        lay = ROOT / "src/layout/theme.liquid"
+        lay_txt = lay.read_text(encoding="utf-8") if lay.is_file() else ""
+        results.append(("theme.liquid reads it", [] if f"settings.{sid}" in lay_txt
+                        else [f"src/layout/theme.liquid never reads settings.{sid}"]))
+        perrs = []
+        for slot, v in want.items():
+            f = ROOT / "src/config/presets" / f"{slot}.js"
+            if not f.is_file():
+                perrs.append(f"{f.relative_to(ROOT)} missing")
+                continue
+            m = re.search(rf"\b{sid}\s*:\s*([\"']?)([\w-]+)\1", f.read_text(encoding="utf-8"))
+            got = m.group(2) if m else None
+            exp = {"on": "true", "off": "false"}.get(v, v) if name == "section-stack" else v
+            if got != exp and not (got is None and v in ("none", "off")):
+                perrs.append(f"{slot}.js: {sid} is {got or 'unset'}, design wants {exp}")
+        results.append(("preset values", perrs))
+        if name == "skin":
+            results.append(("skin foundation (root vars + mixins)", skin_check("--base")))
+        rc, out = run([PY, str(V_SCHEMA), "--all", "--theme"])
+        results.append(("validate-schema --all --theme", new_errors("schema_theme", rc, out)))
     elif kind == "final":
         rc, out = build()
         results.append(("build", [] if rc == 0 else [out.strip().splitlines()[-1] if out.strip() else f"exit {rc}"]))
         for name, (rc, out) in checks_all().items():
             results.append((f"{name} (new errors only)", new_errors(name, rc, out)))
+        results.append(("skin rules carried over (all ported units)", skin_check("--base", "--all")))
         results.append(("state check", check_errors(final=True)))
     else:
         sys.exit(f"unknown gate {kind}")
@@ -990,6 +1182,7 @@ def cmd_status(argv):
     if hitl:
         print("blocked (HITL): " + ", ".join(hitl))
     print(f"lock: {kv(LOCK).get('owner', 'none')}")
+    print(f"commits: {g.get('commit') or 'on'} · branch {g.get('branch') or '-'} · since {g.get('start_commit') or '-'}")
     if "--full" in argv:
         for k, (p, fm) in sorted(iss.items()):
             print(f"  {k} {fm.get('status', '?'):8} {fm.get('skill', ''):18} {unq(fm.get('title', ''))}")
@@ -1007,6 +1200,7 @@ CMDS = {
     "release": cmd_release, "set-status": cmd_set_status, "lock": cmd_lock, "lock-alive": cmd_lock_alive,
     "unlock": cmd_unlock, "active": cmd_active, "add-cost": cmd_add_cost, "map": cmd_map,
     "gate": cmd_gate, "check": cmd_check, "status": cmd_status,
+    "git-check": cmd_git_check, "commit": cmd_commit,
 }
 
 

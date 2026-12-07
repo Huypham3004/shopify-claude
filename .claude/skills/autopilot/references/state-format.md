@@ -21,7 +21,9 @@ Pocock's local issue tracker and the Ralph loop's progress file).
     ├── REPORT.md      final (or partial) report
     ├── IMAGES.md      image pickers left empty → design file (build-page, no manifest)
     ├── LOCK · STOP    run ownership · user kill switch
-    └── runs/ · runner.log   headless transcripts (autopilot-run.sh)
+    ├── runs/ · runner.log   headless transcripts (autopilot-run.sh)
+    └── .gitignore     written by init: LOCK, STOP, .build.lock, .stop-state, runner.log, runs/ —
+                       everything else here is committed with the issues (git skill autopilot-commit.py)
 ```
 
 This directory is `src/`-port state, so it belongs in `.agent-state/` (AGENT.md scope rule). It is not a
@@ -33,7 +35,9 @@ INVENTORY; PLAN.md rows the sub-skills would add per port are skipped while a ru
 `init` writes it. Frontmatter keys: `status` (running | paused | blocked | done), `reason`, `created`,
 `design_head` (design git HEAD at start — the run ports that snapshot; later design changes are
 `design-sync`'s job), `iterations`, `budget_iterations` (200), `spent_usd`, `max_attempts` (3),
-`team_size` (1). Body: end state + the `/goal` fallback line.
+`team_size` (1), `commit` (on | off — off when there is no git repo or the user chose so at start),
+`branch` + `start_commit` (written once by `git-check --record`; the committer refuses another branch, and
+REPORT lists `start_commit..HEAD`). Body: end state + the `/goal` fallback line.
 
 ## 3. PLAN.md
 
@@ -49,7 +53,7 @@ features, each "app required for X").
 ---
 id: 014
 title: "Port section collection-list"
-phase: port              # preflight | tokens | group | port | template | polish | review | fix | final
+phase: port              # preflight | tokens | feature | group | port | template | polish | review | fix | final
 skill: design-to-liquid  # the Skill() to invoke
 args: "collection-list — used on home.html, home.arbor.html"
 status: ready            # ready | claimed | done | blocked | wontfix
@@ -126,4 +130,5 @@ Reversible by: re-port the section with /design-to-liquid (asks normally outside
 - `LOCK`: `owner: session` (+ `session: pending|<id>`, `token:`) or `owner: runner` (+ `pid:`). Removed by
   `unlock`, or by the Stop hook on a halt.
 - `STOP`: any content; honoured at the next issue boundary by the skill, the Stop hook and the runner.
-- `runs/*.jsonl`, `runner.log`: headless transcripts and runner lines. Consider gitignoring `runs/`.
+- `runs/*.jsonl`, `runner.log`: headless transcripts and runner lines — gitignored by the run's own
+  `.gitignore`, never committed.

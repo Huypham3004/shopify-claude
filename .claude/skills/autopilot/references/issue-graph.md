@@ -28,6 +28,7 @@ to one theme slot `preset-N` (`src/config/presets/preset-N.js` + `src/pages/**/*
 | 001 | Preflight (init, scan, baseline, seed) — created `done` | — | — | `test -s SCAN.json` |
 | 002 | Tokens: Default → slot | `design-to-liquid` · Step 0 only | 001 | `S gate tokens` |
 | 003… | Tokens: each design preset → its slot | `design-to-liquid` · Step 0 only | 002 | `S gate tokens` |
+| next | `feature-skin` / `feature-section-stack` — ONLY when a storefront page's `<html>` turns it on (`scan` lists them); the args carry the slot values | `design-to-liquid` · Step 0b, `references/theme-features.md` | every tokens issue | `S gate feature <name> preset-N=<value>…` |
 | next | One `group-<name>` per distinct include outside `<main>` (headers first, then footers, then the rest) | `design-to-liquid` · group port ladder | 002 | `S gate port <name>` |
 | next | One `port-<section>` per distinct design section inside `<main>` of a storefront page, in first-use order (Default home first) | `design-to-liquid` · `<section> (design siblings …) — used on …` | 002 | `S gate port <section>` |
 | next | One `wire-groups-<preset>` per preset — the `*-group.preset-N.json` files (port ladder step A) | `design-to-liquid` · group wiring only | that preset's tokens + every group issue | `S gate templates` |
@@ -95,10 +96,11 @@ Create with `S new --slug … --title … --phase … --skill … --args … --b
 | Gate | Checks |
 |---|---|
 | `S gate tokens` | build, then `validate-schema --all --theme` — only errors absent from `BASELINE.json` fail |
-| `S gate port <names…>` | each name is in `SECTION-MAP.md` and its path exists; `validate-schema` (`--strict` for `src/sections/*`) + `validate-liquid` on that path; build. For a path outside `src/sections/` (a `src/pages/*/main-*` or a group) errors recorded in `BASELINE.json` `schema_paths` don't count — mapping a design section onto an existing main section must not fail on findings that predate the run |
+| `S gate port <names…>` | each name is in `SECTION-MAP.md` and its path exists; `validate-schema` (`--strict` for `src/sections/*`) + `validate-liquid` on that path; the unit's design skin rules carried over (`design-to-liquid/scripts/skin-coverage.py`, no-op without a `skin` setting); build. For a path outside `src/sections/` (a `src/pages/*/main-*` or a group) errors recorded in `BASELINE.json` `schema_paths` don't count — mapping a design section onto an existing main section must not fail on findings that predate the run |
 | `S gate templates [paths…]` | `validate-templates` on the paths (default `--all`, baseline-aware); build |
+| `S gate feature <name> slot=value…` | build; the setting is in the compiled `shopify/config/settings_schema.json` (skin: every listed value is an option); `src/layout/theme.liquid` reads `settings.<id>`; each `preset-N.js` sets the listed value (unset is fine for `none` / `off`); skin: every root var and mixin of `styles/skins/*.scss` exists in the theme (`skin-coverage.py --base`); `validate-schema --all --theme` new errors only |
 | `S gate review` | `scan-feedback.py --json`: no FAIL verdict absent from the baseline |
-| `S gate final` | build + every validator `--all` + review, new errors only + every non-999 issue done/wontfix |
+| `S gate final` | build + every validator `--all` + review, new errors only + skin coverage of every ported unit + every non-999 issue done/wontfix |
 
 Build = `pnpm run build` (or `npm run build` without a pnpm lock), as `.env PRESET` selects, then the
 snippet/block processors, the locale generators and the settings-schema generator the vite-xotiny dev

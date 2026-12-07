@@ -7,7 +7,7 @@
 #   --new        first iteration runs `/autopilot --one` (preflight + scan + seed); otherwise the run must exist
 #   --max-iter   runner iterations (default 200 — GOAL.md budget_iterations still applies)
 #   --budget-usd total spend cap across iterations (each call gets the remainder via --max-budget-usd)
-# Stops when: GOAL status done|blocked|paused · STOP file · <promise>COMPLETE</promise> · budget spent
+# Stops when: GOAL status done|blocked|paused · STOP file · <promise>COMPLETE</promise> · budget spent · CLI login missing
 # · claude exits non-zero twice in a row. Ctrl+C stops after cleanup (LOCK released).
 # On a halt (paused|blocked) one extra `/autopilot report` call writes the partial REPORT.md (skipped with
 # --no-report or when < $1 of --budget-usd remains). Each iteration's cost is added to GOAL.md spent_usd.
@@ -76,6 +76,14 @@ for ((i = 1; i <= MAX; i++)); do
   fi
   rlog "iteration $i: claude $PROMPT"
   AUTOPILOT_RUNNER=1 claude "${ARGS[@]}" > "$OUT" 2>&1; RC=$?
+  # An expired / missing CLI login fails every iteration the same way — say so once instead of burning retries.
+  # Only checked when no result line came back: transcripts can quote these words in tool output.
+  if [ $RC -ne 0 ] && ! grep -q '"type":"result"' "$OUT" 2>/dev/null \
+     && grep -qiE 'invalid api key|please run /login|not logged in|authentication_error|oauth token (has )?expired|credit balance' "$OUT"; then
+    rlog "claude CLI cannot authenticate — run \`claude\`, then /login (or check the API key / credits), and start the runner again. Output: $OUT"
+    [ -f "$A/GOAL.md" ] && "${STATE[@]}" set-status paused "claude CLI not logged in" >/dev/null
+    NOREPORT=1; break
+  fi
   COST="$(grep '"type":"result"' "$OUT" | tail -1 | jq -r '.total_cost_usd // 0' 2>/dev/null)"
   SPENT="$(awk -v s="$SPENT" -v c="${COST:-0}" 'BEGIN{printf "%.4f", s+c}')"
   rlog "iteration $i exit $RC · cost \$${COST:-0} · total \$$SPENT"
