@@ -13,6 +13,10 @@ should never answer from memory:
      direct name match is only the first of three resolution passes.)
   3. What images does each section hard-code, and can they become
      `shopify://shop_images/` references on this design?
+  4. Which theme-level flags does the page's <html> tag carry? (`xo-preset-*`,
+     `xo-skin-*`, `xo-border-radius--*`, `xo-section-stack`, smooth-scroll attrs —
+     the `html` key; `features` names the ones the theme must expose as settings,
+     `unknown` lists xo-* classes with no recipe yet.)
 
 Usage
   python3 scan-page.py --list
@@ -35,6 +39,12 @@ MAIN_OPEN = re.compile(r'<main\b', re.I)
 MAIN_CLOSE = re.compile(r'</main>', re.I)
 IMG_SRC = re.compile(r'src="(https?://[^"]+)"', re.I)
 POSTER = re.compile(r'poster="(https?://[^"]+)"', re.I)
+HTML_COMMENT = re.compile(r'<!--.*?-->', re.S)
+HTML_TAG = re.compile(r'<html\b([^>]*)>', re.I | re.S)
+HTML_ATTR = re.compile(r'([:\w-]+)(?:\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+)))?')
+# <html> classes with a known meaning (design-to-liquid references/theme-features.md). Anything else
+# starting with `xo-` is reported as unknown so a run never silently drops a theme-level feature.
+KNOWN_HTML_CLASS = re.compile(r'^(no-js|js|xo-preset-[\w-]+|xo-skin-[\w-]+|xo-border-radius--[\w-]+|xo-section-stack)$')
 
 
 # --------------------------------------------------------------------------
@@ -91,6 +101,32 @@ def parse_page(path):
         "outside_main": names(outside),
         "main_bounded": bounded,
     }
+
+
+def html_flags(path):
+    """Theme-level flags on the page's real <html> tag (comments stripped — pages often say
+    "NO xo-section-stack" in a comment above it)."""
+    html = HTML_COMMENT.sub("", open(path, encoding="utf-8").read())
+    m = HTML_TAG.search(html)
+    if not m:
+        return {"classes": [], "attrs": {}, "features": {}, "unknown": []}
+    attrs = {}
+    for name, v1, v2, v3 in HTML_ATTR.findall(m.group(1)):
+        attrs[name.lower()] = v1 or v2 or v3 or ""
+    classes = attrs.pop("class", "").split()
+    feats = {"preset": None, "skin": None, "radius": None, "section_stack": False,
+             "smooth_scroll": attrs.get("xo-desktop-smooth-scroll")}
+    for c in classes:
+        if c.startswith("xo-preset-"):
+            feats["preset"] = c[len("xo-preset-"):]
+        elif c.startswith("xo-skin-"):
+            feats["skin"] = c[len("xo-skin-"):]
+        elif c.startswith("xo-border-radius--"):
+            feats["radius"] = c[len("xo-border-radius--"):]
+        elif c == "xo-section-stack":
+            feats["section_stack"] = True
+    unknown = [c for c in classes if c.startswith("xo-") and not KNOWN_HTML_CLASS.match(c)]
+    return {"classes": classes, "attrs": attrs, "features": feats, "unknown": unknown}
 
 
 # --------------------------------------------------------------------------
@@ -252,6 +288,7 @@ def build_report(theme_root, design_src, page_file):
         "main_bounded": parsed["main_bounded"],
         "groups_outside_main": [i["design_section"] for i in parsed["outside_main"]],
         "image_mode": imode["mode"],
+        "html": html_flags(path),
         "sections": rows,
     }
 
@@ -268,6 +305,13 @@ def print_report(rep):
 
     print("  %d section(s) in <main> — %d ported, %d NOT ported" % (total, len(ok), len(missing)))
     print("  image mode: %s" % rep["image_mode"])
+    f = rep.get("html", {}).get("features", {})
+    on = [k for k in ("skin", "radius", "preset") if f.get(k)]
+    if on or f.get("section_stack") or rep.get("html", {}).get("unknown"):
+        print("  <html> flags: %s%s%s" % (
+            ", ".join("%s=%s" % (k, f[k]) for k in on) or "-",
+            " · section-stack ON" if f.get("section_stack") else "",
+            " · UNKNOWN: " + ", ".join(rep["html"]["unknown"]) if rep["html"].get("unknown") else ""))
     if rep["groups_outside_main"]:
         print("  outside <main> (section groups, excluded): %s"
               % ", ".join(sorted(set(rep["groups_outside_main"]))))
