@@ -146,6 +146,10 @@ layout. Follow `references/header-port.md` or `references/footer-port.md` instea
 
 → See `references/tokens-mapping.md`. Verify in the rendered `<head>` that `:root` emits the expected `--color-…` / `--font-…` variables before moving on.
 
+### Step 0b — Theme features (only when the design turns one on)
+
+If a design page's `<html>` carries `xo-skin-*` or `xo-section-stack` (`build-page/scripts/scan-page.py <page>` prints `<html> flags`), the theme needs that feature as a setting before sections that depend on it are ported — a skin's `@include skin()` blocks need the mixin, a stacked page needs the section wrapper. The base theme ships neither, and a design that never turns one on gets none. → See `references/theme-features.md`.
+
 ### Step 1 — Survey the design
 
 Find the design root folder (typically `design/` but the name varies). Inside, expect this convention:
@@ -300,6 +304,7 @@ For every reused snippet whose visual doesn't match the design out-of-the-box, r
 
 - **Entry point — picker MCP / "which section to port?"** → `references/picker-protocol.md`
 - **Step 0 — Mapping design tokens (colors / fonts / scale / radius / spacing) into theme settings** → `references/tokens-mapping.md`
+- **Step 0b — `<html>` theme features: skin, section stack (only when a design page turns them on)** → `references/theme-features.md`
 - **Reading design documentation / blueprints** → `references/blueprint-protocol.md`
 - **Step 1.5 — Clarify protocol (interview decision table + question templates)** → `references/clarify-protocol.md`
 - **Layout / grid — the `layout` system (grid/carousel/masonry switch) vs static grid vs raw CSS (Q8)** → `references/grid-and-layout.md`
