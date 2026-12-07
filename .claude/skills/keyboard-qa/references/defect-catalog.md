@@ -81,6 +81,11 @@ Seen before:
 - `8f1b888` product media carousel: off-screen slides tabbable after a load-order race
   (gallery item re-set `tabindex="0"`) → re-assert `tabindex="-1"` on non-current slides.
 
+**Confirm before reporting** when the reason is `opacity` on an `xo-animate` wrapper:
+Tab to it from the previous element yourself and read the opacity after ~1 s. On Folio
+(2026-12-01) all 12 such items were reveals still fading in — at opacity 1 by 0.8 s, ring
+visible throughout — not defects.
+
 Fix direction: decide which way it should go — if the content should not be reachable
 while hidden, `visibility:hidden` / `inert` / `tabindex="-1"`; if it should be reachable,
 reveal it on `:focus-within` / `focusin`.
@@ -147,6 +152,12 @@ pin, the current tab) legitimately does nothing on Enter — check the crop. Als
 action that only changes something outside the DOM
 (clipboard copy, `console`, analytics) — note it as "verify by hand" when the control
 name suggests that (copy, share).
+
+Known false positives (Folio dev store, 2026-12-01): `xo-popover-trigger` (Filter, sort,
+Country/region) and Compare all opened/worked with a real Tab + Enter. The probe tested
+them right after a reload, before the theme JS (served by the local Vite server) had
+bound its handlers; Compare's only effect is a localStorage write. The probe now waits
+for network idle and counts storage writes — still re-test each item by hand.
 
 Seen before:
 - `26e8b2c` share "copy link": `role="button"` custom element with a click-only handler

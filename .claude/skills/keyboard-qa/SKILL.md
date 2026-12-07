@@ -1,6 +1,6 @@
 ---
 name: keyboard-qa
-description: Live keyboard (Tab key) accessibility audit of the storefront. Opens the theme's preview link or local `shopify theme dev` URL in the Playwright MCP browser, presses Tab from the top to the bottom of every page (home, collection, product, search, cart, blog, article, page, 404 …), and records what goes wrong for a keyboard user — focus with no visible ring, ring clipped, focus landing on invisible or off-screen elements, elements covered by the sticky header, controls where Enter does nothing, modals that don't take/trap/return focus, keyboard traps, and clickable things Tab never reaches. Reports each defect with its name, page and section plus a proposed fix drawn from this theme's own past keyboard fixes, then STOPS — it never edits code. Use whenever the user says "/keyboard-qa", "check tab", "test bàn phím", "kiểm tra phím tab", "tab qua từng page", "focus không hiện", "bấm enter không chạy", "keyboard navigation audit", "kiểm tra accessibility bàn phím", "tab order", or wants to know where keyboard users get stuck before a Theme Store submission — even if they only paste a preview URL and say "check a11y keyboard". Not for static markup a11y review (that's `polish`), Lighthouse scores (`lighthouse-audit`), or the reviewer-feedback ledger (`theme-store-review`).
+description: Live keyboard (Tab key) accessibility audit of the storefront. Opens the theme's preview link or local `shopify theme dev` URL in the Playwright MCP browser, presses Tab from the top to the bottom of every page (home, collection, product, search, cart, blog, article, page, 404 …), and records what goes wrong for a keyboard user — focus with no visible ring, ring clipped, focus landing on invisible or off-screen elements, elements covered by the sticky header, controls where Enter does nothing, modals that don't take/trap/return focus, keyboard traps, and clickable things Tab never reaches. Reports each defect with its name, page and section plus a proposed fix drawn from this theme's own past keyboard fixes, then STOPS — it never edits code. Keeps a defect ledger so a later run skips (no screenshot, no re-test) every defect already fixed whose section/snippet source has not changed since. Use whenever the user says "/keyboard-qa", "check tab", "test bàn phím", "kiểm tra phím tab", "tab qua từng page", "focus không hiện", "bấm enter không chạy", "keyboard navigation audit", "kiểm tra accessibility bàn phím", "tab order", or wants to know where keyboard users get stuck before a Theme Store submission — even if they only paste a preview URL and say "check a11y keyboard". Not for static markup a11y review (that's `polish`), Lighthouse scores (`lighthouse-audit`), or the reviewer-feedback ledger (`theme-store-review`).
 ---
 
 # keyboard-qa
@@ -75,7 +75,29 @@ on; it is not a question.
 
 Order: home first (header + footer issues surface there once), then the rest.
 
-## Step 3 — Walk each page
+## Step 3 — Skip what is already fixed
+
+`.keyboard-qa/ledger.json` remembers every verified defect across runs (status `open` /
+`fixed` / `recheck`). A defect that a run no longer finds becomes `fixed`, together with
+the git blob hash of every source file that renders it. The next run skips it — no
+screenshot, no issue, its control is not Enter-tested — as long as **all those files are
+unchanged in the working tree** (committed or not). Any edit to the section/snippet, or
+to the global focus styles (`src/styles/base/focus.scss`), puts it back under test as
+`recheck`.
+
+```bash
+python3 .claude/skills/keyboard-qa/scripts/ledger.py skip            # add --viewport mobile for a mobile run
+```
+
+It prints the fingerprints to skip (stdout, JSON) and one `recheck … ← <changed file>`
+line per fixed defect whose source moved (stderr). Pass the array as `skip` in
+`__kqaOptions` (below). No ledger yet = empty array = everything is tested. If the user
+asks for a full re-check, pass `skip: []`.
+
+The Tab walk itself still covers every stop — a page can't be walked partially — only
+the evidence and verdict for known-fixed defects are skipped.
+
+## Step 4 — Walk each page
 
 **Load the probe once per session.** The Playwright MCP echoes the whole script into the
 transcript on every `browser_run_code_unsafe` call (~25 KB), and it does not keep
@@ -91,13 +113,15 @@ Then for each page:
 2. `browser_run_code_unsafe` with a short `code` that sets options and calls the stored probe:
    ```js
    async (page) => {
-     await page.evaluate(() => { window.__kqaOptions = { shotDir: '.keyboard-qa/<run>/<page>' }; });
+     await page.evaluate((skip) => { window.__kqaOptions = { shotDir: '.keyboard-qa/runs/<run>/<page>', skip }; }, SKIP);
      const r = await page.context().__kqaProbe(page);
      return { stops: r.stops, endReason: r.endReason, pageFocused: r.pageFocused, seconds: r.seconds,
-              enter: r.enter, issues: r.issues.map(i => [i.t, i.step, i.el, i.sec, i.d, i.shot]) };
+              enter: r.enter, skippedFixed: r.skippedFixed,
+              issues: r.issues.map(i => [i.t, i.step, i.el, i.sec, i.d, i.shot, i.fp]) };
    }
    ```
-   `<run>` = date stamp, `<page>` = template name. Other knobs in the script header
+   `SKIP` = the array from Step 3 pasted as a literal. `<run>` = date stamp (add
+   `-mobile` for mobile), `<page>` = template name. Other knobs in the script header
    (`maxSteps`, `testEnter`, `settleMs`, `ignore`, `enterSkip`). A long page with many
    controls can take 2–4 minutes; the MCP moves it to the background after 120 s and
    notifies you when it finishes — wait for that, don't start the next page meanwhile
@@ -114,12 +138,12 @@ async (page) => {
   const go = async (url) => { for (let i = 0; i < 3; i++) { try { await page.waitForLoadState('load').catch(() => {}); await page.goto(url, { waitUntil: 'load' }); return; } catch (e) { await page.waitForTimeout(2000); } } throw new Error('goto failed ' + url); };
   for (const [name, url] of pages) {
     try {
-      await go(url); await page.waitForTimeout(2500); // custom elements must upgrade first
-      await page.evaluate((n) => { window.__kqaOptions = { shotDir: '.keyboard-qa/<run>/' + n }; }, name);
+      await go(url); await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {}); await page.waitForTimeout(1500); // handlers must be bound first
+      await page.evaluate(([n, skip]) => { window.__kqaOptions = { shotDir: '.keyboard-qa/runs/<run>/' + n, skip }; }, [name, SKIP]);
       all[name] = await page.context().__kqaProbe(page);
     } catch (e) { all[name] = { error: String(e).slice(0, 200) }; }
   }
-  return Object.fromEntries(Object.entries(all).map(([n, r]) => [n, r.error ? r : { stops: r.stops, end: r.endReason, enter: r.enter.tested, issues: r.issues.map((i) => [i.t, i.step, i.el, i.sec, i.d.slice(0, 80), i.shot]) }]));
+  return Object.fromEntries(Object.entries(all).map(([n, r]) => [n, r.error ? r : { stops: r.stops, end: r.endReason, enter: r.enter.tested, skippedFixed: r.skippedFixed.length, issues: r.issues.map((i) => [i.t, i.step, i.el, i.sec, i.d.slice(0, 80), i.shot, i.fp]) }]));
 }
 ```
 
@@ -156,13 +180,23 @@ Read the result's guard fields before trusting it:
   menu that only opens on hover/focus of its parent) — list them under "Not covered".
   `enter.log` has one line per control (`navigated`, `dialog`, `changed N`, `nothing`).
 
-## Step 4 — Verify, then locate
+## Step 5 — Verify, then locate
 
 Heuristics produce some false positives; a wrong item costs the user more time than a
 missing one. Before an item goes in the report:
 - **Look at its screenshot** (`shot`, or `_focus/NNN.png` for indicator items) with the
   Read tool. Drop it if the defect is plainly not there; mark "verify by hand" if unsure.
 - Catalog notes per code on known false-positive shapes: `references/defect-catalog.md`.
+- **Every item needs a second, real test before it is reported** — Tab to the element from
+  the one before it, wait ~1 s, then read its state and take a crop. On Folio
+  (2026-12-01) only 1 of 26 probe items survived this (FOCUS-HIDDEN on reveals,
+  FOCUS-LOST / DISABLED-REACHABLE in the mega menu and NO-INDICATOR on sort / cards all
+  looked fine with a real Tab). Report only what the re-test reproduces.
+- **ENTER-NO-ACTION in particular.** Its crop rarely
+  shows anything. Tab to the control from the element before it and press Enter yourself
+  (one `browser_run_code_unsafe`), after the page has been idle for a few seconds. Report
+  it only if that also does nothing. On 2026-12-01 every popover/Compare Enter item was
+  wrong (handlers not bound yet after a reload, and Compare only writes storage).
 
 Then map each item to source:
 - `el.section.key` / `wrapper` = the Shopify section instance; `group` set means a
@@ -177,7 +211,32 @@ Then map each item to source:
 Deduplicate: the same section + element path on several pages is ONE item listing all
 pages (header/footer items will repeat on every page).
 
-## Step 5 — Report, then stop
+**Record the run in the ledger.** Write `.keyboard-qa/runs/<run>/run.json` with the
+verified items only (dropped false positives stay out, so they are never marked fixed)
+and every source path you mapped — the files are what decides when a fixed defect gets
+re-tested, so name the section dir AND the snippet/block dir that renders the element
+(a dir covers its `.liquid` + `.global.scss` + `schema.js`):
+
+```json
+{"date": "<YYYY-MM-DD>", "viewport": "desktop",
+ "pages": ["home", "product"],
+ "skipped": ["<every fp from all pages' skippedFixed>"],
+ "items": [{"fp": "<fp>", "type": "FOCUS-NO-INDICATOR", "section": "header (header-group)",
+            "element": "a \"Shop\"", "files": ["src/groups/headers/header/", "src/snippets/menu-horizontal/"],
+            "pages": ["home", "product"]}]}
+```
+
+`pages` lists only pages walked to the end (`reached-end`/`wrapped-to-start`); a page cut
+short must not mark its defects fixed. Then:
+
+```bash
+python3 .claude/skills/keyboard-qa/scripts/ledger.py update .keyboard-qa/runs/<run>/run.json
+```
+
+It prints `n new, n still open, n regressed, n fixed`. A `recheck` defect that came back
+counts as regressed; one that stayed gone is fixed again with fresh hashes.
+
+## Step 6 — Report, then stop
 
 Read `references/defect-catalog.md` for each code you report: it gives the plain
 meaning, the past commits that fixed the same shape in this theme, and the fix
@@ -206,6 +265,11 @@ Not walked: blog (no blog linked from home)
 - Proposed fix: <lever + precedent commit>
 …
 
+### Ledger
+- Fixed since last run: <fp list, or "none">
+- Re-checked because the source changed: <fp ← file> — passed / regressed
+- Skipped (fixed, source unchanged): <count> — `ledger.py status` lists them
+
 ### Not covered by this run
 <pages skipped, pages cut short, Enter tests skipped as submit/cart controls, mobile not run>
 ```
@@ -218,4 +282,6 @@ remainder, MOUSE-ONLY on decorative pointers).
 
 End with one line: the report is done and you are waiting for the user to choose what
 to fix. Do not edit files, do not invoke another skill, do not commit. The screenshots
-in `.keyboard-qa/` are gitignored scratch output; leave them for the user.
+in `.keyboard-qa/runs/` are gitignored scratch output; leave them for the user. To clear
+old screenshots delete `.keyboard-qa/runs/` only — `.keyboard-qa/ledger.json` is the
+memory that lets the next run skip fixed defects.

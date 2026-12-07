@@ -6,7 +6,11 @@
 //
 // Precondition: the page is freshly loaded (browser_navigate) and nothing is focused.
 // Options: set `window.__kqaOptions = {...}` with browser_evaluate BEFORE running, e.g.
-//   { maxSteps: 300, testEnter: true, settleMs: 150, shotDir: ".keyboard-qa/shots/home", ignore: "..." }
+//   { maxSteps: 300, testEnter: true, settleMs: 150, shotDir: ".keyboard-qa/runs/<run>/home", ignore: "...",
+//     skip: ["FOCUS-NO-INDICATOR|xo-header xo-menu-horizontal|Shop", ...] }
+// `skip` = fingerprints (type|bem|name) of defects already fixed and whose source has not
+// changed since (from scripts/ledger.py skip). A skipped defect gets no screenshot and no
+// issue; its control is not Enter-tested. Every issue carries its `fp`.
 //
 // It presses Tab from the top of the document to the end, and for every stop records
 // defects (see references/defect-catalog.md for the codes). On non-navigating controls it
@@ -23,6 +27,7 @@ async (page) => {
       enterWaitMs: 450,
       shotDir: '.keyboard-qa/shots',
       shots: true,
+      skip: [],
       // compact: shorter issue objects (MCP echoes the result into the transcript).
       compact: true,
       // Shopify platform chrome — not the theme's responsibility.
@@ -359,13 +364,18 @@ async (page) => {
         this.trigger = document.activeElement;
         this.dialogsBefore = this.openDialogs();
         this.playingBefore = this.playing();
+        this.storeBefore = this.store();
+      },
+      // Compare / wishlist / recently-viewed write storage first and may never touch the DOM.
+      store() {
+        try { return JSON.stringify(localStorage) + JSON.stringify(sessionStorage); } catch (e) { return ''; }
       },
       playing() {
         return Array.from(document.querySelectorAll('video, audio')).filter((m) => !m.paused).length;
       },
       // Anything yet? (polled after Enter — carts/compare fetch before they render)
       reacted() {
-        return this.changes.length > 0 || document.activeElement !== this.trigger || this.openDialogs().some((d) => !this.dialogsBefore.includes(d)) || this.playing() !== this.playingBefore;
+        return this.changes.length > 0 || document.activeElement !== this.trigger || this.openDialogs().some((d) => !this.dialogsBefore.includes(d)) || this.playing() !== this.playingBefore || this.store() !== this.storeBefore;
       },
       watchArm() {
         this.phase = 'armed';
@@ -379,6 +389,7 @@ async (page) => {
         if (newDialog) this.dialog = newDialog;
         return {
           media: this.playing() !== this.playingBefore,
+          stored: this.store() !== this.storeBefore,
           changes: this.changes.length,
           focusMoved: ae !== this.trigger,
           focusNow: ae && ae !== document.body ? cssPath(ae) : 'body',
@@ -498,6 +509,23 @@ async (page) => {
   // ---------- the walk ----------
   const issues = [];
   const visited = [];
+  // Fingerprint of a defect, stable across runs: type | xo-* BEM blocks | accessible name.
+  const fp = (type, el) => type + '|' + ((el && el.section && el.section.blocks) || []).join(' ') + '|' + ((el && el.name) || '').slice(0, 40);
+  const skipSet = new Set(opts.skip || []);
+  const skippedFixed = new Set(); // fingerprints met this run but skipped (fixed, unchanged)
+  const isSkipped = (type, el) => {
+    const f = fp(type, el);
+    if (!skipSet.has(f)) return false;
+    skippedFixed.add(f);
+    return true;
+  };
+  // Enter/modal defects share the control: skip the whole Enter test when any of them is fixed.
+  const skipEnterFor = (el) => {
+    const tail = fp('', el);
+    for (const f of skipSet) if (/^(ENTER|MODAL)-/.test(f) && f.slice(f.indexOf('|')) === tail) { skippedFixed.add(f); return true; }
+    return false;
+  };
+  const push = (i) => { if (!isSkipped(i.type, i.el)) issues.push(i); };
   const enter = { tested: 0, skipped: 0, links: 0 };
   let endReason = 'max-steps';
   let frameStreak = 0;
@@ -534,6 +562,7 @@ async (page) => {
     }
   };
   const add = async (type, step, el, detail, clip, viewportShot) => {
+    if (isSkipped(type, el)) return;
     const i = { type, step, el, detail };
     i.shot = await shot(`${String(step).padStart(3, '0')}-${type}`, viewportShot ? null : clip);
     issues.push(i);
@@ -565,11 +594,11 @@ async (page) => {
     // Deferred verdict on the previous stop's indicator.
     if (s.prevNoIndicator && byId.has(s.prevNoIndicator)) {
       const p = byId.get(s.prevNoIndicator);
-      issues.push({ type: 'FOCUS-NO-INDICATOR', step: stepOf.get(s.prevNoIndicator), el: p.el, detail: 'no style change on the element, its ::before/::after, parents (3) or children when focused', shot: p.shot });
+      push({ type: 'FOCUS-NO-INDICATOR', step: stepOf.get(s.prevNoIndicator), el: p.el, detail: 'no style change on the element, its ::before/::after, parents (3) or children when focused', shot: p.shot });
     }
     if (s.end && s.hasMore && lostCount < 15) {
       lostCount++;
-      issues.push({ type: 'FOCUS-LOST', step, el: s.lostAfter, detail: 'Tab from this stop dropped focus to <body> although ' + s.hasMore + ' tabbable elements follow — the next stop was hidden/removed as focus arrived' });
+      push({ type: 'FOCUS-LOST', step, el: s.lostAfter, detail: 'Tab from this stop dropped focus to <body> although ' + s.hasMore + ' tabbable elements follow — the next stop was hidden/removed as focus arrived' });
       continue;
     }
     if (s.end) {
@@ -591,7 +620,7 @@ async (page) => {
     else if (s.id === firstId) { endReason = 'wrapped-to-start'; break; }
     if (visited.includes(s.id)) {
       const from = visited.indexOf(s.id);
-      issues.push({ type: 'TAB-CYCLE', step, el: s.el, detail: `focus returned to stop #${from + 1} after ${visited.length - from} stops without reaching the end of the page` });
+      push({ type: 'TAB-CYCLE', step, el: s.el, detail: `focus returned to stop #${from + 1} after ${visited.length - from} stops without reaching the end of the page` });
       endReason = 'cycle';
       break;
     }
@@ -600,16 +629,21 @@ async (page) => {
     if (s.ignored) continue;
 
     // Reveal animations (xo-animate, scroll scenes) can still be fading in when we measure.
-    // Re-measure once after a pause; only a state that persists is a defect.
+    // Re-measure for up to 2.5 s; only a state that persists is a defect. A real Tab walk on
+    // Folio (2026-12-01) showed every xo-animate reveal at opacity 1 within ~0.8 s, while a
+    // single 0.7 s recheck reported 12 FOCUS-HIDDEN false positives.
     if ((s.hidden && /opacity|visibility/.test(s.hidden)) || (s.viewport && s.viewport.kind === 'offscreen')) {
-      await sleep(700);
-      const again = await page.evaluate(() => window.__kqa.recheck());
-      s.hidden = again.hidden;
-      s.viewport = again.viewport;
+      for (let k = 0; k < 5 && (s.hidden || (s.viewport && s.viewport.kind === 'offscreen')); k++) {
+        await sleep(500);
+        const again = await page.evaluate(() => window.__kqa.recheck());
+        s.hidden = again.hidden;
+        s.viewport = again.viewport;
+      }
     }
 
     // Pre-take the focused-state crop; it becomes evidence if the indicator verdict fails.
-    const pre = await shot(`_focus/${String(step).padStart(3, '0')}`, s.clip);
+    // No crop for a stop whose missing ring is a known fixed defect (it would never be used).
+    const pre = skipSet.has(fp('FOCUS-NO-INDICATOR', s.el)) ? null : await shot(`_focus/${String(step).padStart(3, '0')}`, s.clip);
     byId.set(s.id, { el: s.el, shot: pre });
 
     if (s.hidden) await add('FOCUS-HIDDEN', step, s.el, s.hidden, s.clip, true);
@@ -635,7 +669,7 @@ async (page) => {
 
   const unreachable = await page.evaluate((v) => window.__kqa.unreachable(v), visited);
   for (const u of unreachable) {
-    issues.push({
+    push({
       type: u.kind === 'mouse-only' ? 'MOUSE-ONLY' : u.kind === 'tabindex-negative' ? 'UNREACHABLE-TABINDEX' : 'UNREACHABLE',
       step: null,
       el: u.el,
@@ -650,6 +684,13 @@ async (page) => {
 
   // ---------- pass B: Enter on every collected control ----------
   const baseUrl = page.url().split('#')[0];
+  // After a reload, a fixed 2.5 s was too short on a `shopify theme dev` store whose theme JS
+  // comes from the local Vite server: handlers were not bound yet and every Enter looked dead
+  // (2026-12-01: Filter / Country popovers, Compare). Wait for the network to settle first.
+  const ready = async () => {
+    await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
+    await sleep(1500);
+  };
   let dirty = false;
   enter.notReached = 0;
   enter.log = [];
@@ -657,7 +698,7 @@ async (page) => {
    try {
     if (dirty) {
       await page.goto(baseUrl, { waitUntil: 'load' }).catch(() => {});
-      await sleep(2500); // let the custom elements upgrade — Enter right after load is a no-op
+      await ready(); // components must finish initialising — Enter before that is a no-op
       await install();
       dirty = false;
     }
@@ -666,11 +707,12 @@ async (page) => {
       // A previous control may have left a popover / inert / focus trap behind (e.g. the
       // Shopify account popup). Retry once on a clean page before giving up.
       await page.goto(baseUrl, { waitUntil: 'load' }).catch(() => {});
-      await sleep(2500);
+      await ready();
       await install();
       loc = await page.evaluate((args) => window.__kqa.locate(args[0], args[1]), [c.step, c.ref]);
     }
     const log = (r) => enter.log.push(c.step + ' ' + c.el.tag + ' "' + c.el.name.slice(0, 24) + '" → ' + r);
+    if (skipEnterFor(c.el)) { enter.skippedFixed = (enter.skippedFixed || 0) + 1; log('skipped (fixed, unchanged)'); continue; }
     if (loc.state !== 'ok') { enter.notReached++; log(loc.state); continue; } // e.g. inside a menu that only opens on hover
     await sleep(opts.settleMs);
     enter.tested++;
@@ -692,8 +734,8 @@ async (page) => {
       continue;
     }
     const w = await page.evaluate(() => window.__kqa.watchStop());
-    log(w.dialog ? 'dialog' : w.media ? 'media' : w.changes || w.focusMoved ? 'changed ' + w.changes : 'nothing');
-    if (page.url() === urlBefore && w.changes === 0 && !w.focusMoved && !w.dialog && !w.media) {
+    log(w.dialog ? 'dialog' : w.media ? 'media' : w.stored ? 'storage' : w.changes || w.focusMoved ? 'changed ' + w.changes : 'nothing');
+    if (page.url() === urlBefore && w.changes === 0 && !w.focusMoved && !w.dialog && !w.media && !w.stored) {
       await add('ENTER-NO-ACTION', c.step, c.el, 'Enter produced no DOM change, no focus move, no navigation', loc.clip);
       continue;
     }
@@ -766,8 +808,9 @@ async (page) => {
         path: i.el.path.split(' > ').slice(-3).join(' > '),
         d: String(i.detail).slice(0, 160),
         shot: i.shot || undefined,
+        fp: fp(i.type, i.el),
       }))
-    : issues;
+    : issues.map((i) => Object.assign(i, { fp: fp(i.type, i.el) }));
   return {
     // If almost every stop is ring-less, suspect the harness (window not focused), not the theme.
     suspect: visited.length >= 10 && noRing / visited.length > 0.8 ? 'most stops have no indicator — check focusEmulation/pageFocused before reporting' : null,
@@ -781,6 +824,8 @@ async (page) => {
     // Steps after which the walk position could not be restored — stops after them may be skipped.
     lostPositionAfterSteps: lost,
     seconds: Math.round((Date.now() - t0) / 1000),
+    // Fixed defects met on this page and skipped — feed to ledger.py update as `skipped`.
+    skippedFixed: [...skippedFixed],
     issues: out,
   };
 }
