@@ -133,6 +133,15 @@ layout. Follow `references/header-port.md` or `references/footer-port.md` instea
 (tokens), Step 1 (two-sided survey), Q7 of Step 1.5 and Step 6 (restyle) still apply, and Q1 becomes the
 "which layout?" question (`references/clarify-protocol.md` § Q1).
 
+### Is the target a mega-menu panel? — route before Step 1
+
+It is a **header-group mega panel**, not a template section, when its design folder name starts with
+`megamenu-`, or the design megamenu page (`megamenu.html` / `megamenu.<p>.html`) wraps its include in
+`<div xo-mega-menu-index="N">` (N = the panel's `index_nav`). Port it to `src/groups/headers/megamenu-<x>/` — reuse
+a structurally matching `megamenu-*` first, else create one (ask once per run for all new panels) — plus one
+`header-group.json` entry, never into `src/sections/`. Follow `references/mega-menu.md`; Steps 0, 1, 1.5 and 6
+still apply.
+
 ## Authoring Workflow
 
 ### Step 0 — Map design tokens (do this FIRST, once per design)
@@ -312,6 +321,7 @@ For every reused snippet whose visual doesn't match the design out-of-the-box, r
 - **Creating a new liquid section that composes existing snippets** → `references/sections-to-liquid.md`
 - **Porting a design header** (match the one `header` section via its `layout` setting — never a new section) → `references/header-port.md`
 - **Porting a design footer** (same model, `footer` section + `footer-layout` snippets) → `references/footer-port.md`
+- **Porting a mega-menu panel** (`megamenu-*` / wrapped in `xo-mega-menu-index` → `src/groups/headers/megamenu-<x>/` + `header-group.json`) → `references/mega-menu.md`
 - **Promoting hardcoded values to schema settings** → `references/data-to-settings.md`
 - **Mapping Lucide icons / handling images** → `references/icons-and-images.md`
 - **The rare case where a new snippet is genuinely needed** → `references/components-to-snippets.md`
@@ -331,6 +341,7 @@ For every reused snippet whose visual doesn't match the design out-of-the-box, r
 | Existing sections                                              | `src/sections/<name>/<name>.liquid` + `schema.js` |
 | Section groups (header / footer / popups / etc.)               | `src/groups/<group>/<name>/`                      |
 | Header / footer layout snippets (one per `layout` value)       | `src/snippets/header-layout/`, `src/snippets/footer-layout/` |
+| Mega-menu panels (one group section per panel, `index_nav`)    | `src/groups/headers/megamenu-<x>/`                |
 | Page templates                                                 | `src/pages/<template>/*.json`                     |
 | Layout shell                                                   | `src/layout/theme.liquid`                         |
 | Theme global-schemas (Theme Editor inputs)                     | `src/config/global-schema/*.js`                   |

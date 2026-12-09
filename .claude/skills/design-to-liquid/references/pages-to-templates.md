@@ -22,6 +22,8 @@ Match the design page to the right Shopify template directory under `src/pages/`
 > **Header and footer are NOT part of the page JSON.** They live in section-groups under `src/groups/headers/` and `src/groups/footers/`. The page JSON only lists `main`-area sections.
 >
 > Modal-only sections (search overlay, cart drawer) also live under `src/groups/popups/` or `src/groups/overlay/`, not in the page JSON.
+>
+> Mega-menu panels live under `src/groups/headers/megamenu-<x>/` (wired in `header-group.json` by `index_nav`). The design megamenu page (`megamenu.html` / `megamenu.<p>.html` / older `megamenus.html`) is a panel showcase, **not** a template — see `./mega-menu.md`.
 
 ## JSON Template Shape
 

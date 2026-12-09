@@ -275,7 +275,7 @@ Do NOT silently create a new variant.
 
 ## Group port ladder (header / footer / popups / announcement-bar / overlay)
 
-When the design section is structurally a **group**, NOT a free-standing section, the target lives under `src/groups/<group>/<name>/` (already exists — header, mega-menu, announcement-bar, main-predictive-search, footer, popups, overlays, features). The reuse ladder shifts:
+When the design section is structurally a **group**, NOT a free-standing section, the target lives under `src/groups/<group>/<name>/` (already exists — header, `megamenu-*` panels, announcement-bar, main-predictive-search, footer, popups, overlays, features). The reuse ladder shifts:
 
 | Step | Action                                                                                   | When it fits                                                                       | Author authority |
 | ---- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------- |
@@ -297,7 +297,7 @@ header/footer section types let merchants activate both, which the Theme Store r
 (`header-kids`, `footer-parfum`…) map to a layout named by archetype. Full rules: `./header-port.md`,
 `./footer-port.md`.
 
-**Mega menu has its own dispatch architecture** — see `./mega-menu.md`. Adding a mega-menu instance for a new top-level nav link is a `header-group.json` edit (add entry to `sections` map + `order` array with the right `index_nav`), not a markup change.
+**Mega menu has its own dispatch architecture and ladder** — see `./mega-menu.md`. Each panel is one `src/groups/headers/megamenu-<x>/` section; a panel for a top-level nav link is a `header-group.json` entry (`sections` map + `order`, the right `index_nav`) — reuse a structurally matching `megamenu-*` (A), else create the panel folder (B — the step-D exception: ask once per run for all new panels). Panels on the design megamenu page (`<div xo-mega-menu-index="N">` wrappers inside its `<main>`) are never template sections.
 
 **Modal-shaped groups have their own port pattern** — see `./modals.md`. When the group contains an `<xo-modal>` (search, cart, quick-view, popups, compare):
 
@@ -371,7 +371,7 @@ Before adding any property in scope-style:
 2. **DO NOT replace `header.liquid` markup** — it's already generic (3-column grid, logo position swap, mobile drawer modal trigger, sticky, absolute mode). Restyle SCSS instead.
 3. **Find the right schema toggle BEFORE editing CSS** — sticky direction (`sticky: down`), action visibility (`show_currency: false`), absolute-over-hero per-template (`absolute_for__index: true`) — most "behavior" changes are settings, not code.
 4. **Logo is text-fallback ready** — `src/snippets/logo/logo.liquid` renders `<span class="xo-logo__title">{{ shop.name }}</span>` when no image is uploaded. For wordmark-only designs (Folio "Folio" italic-serif), leave `default_logo` empty in settings and style `.xo-logo__title` in `header.global.scss`.
-5. **Mobile drawer is `menu-hamburger` snippet** rendered inside `header-action` and triggered by `<xo-modal-trigger xo-name="xo-menu-hamburger-1">`. Restyle `menu-hamburger.global.scss`, don't write a new drawer.
+5. **Mobile drawer is `menu-hamburger` snippet** rendered inside `header-action` (base-3: from `header.liquid`) and triggered by `<xo-modal-trigger xo-name="xo-menu-hamburger-1">`. Don't write a new drawer. On base-3 restyle it from `header.global.scss` and keep mega-panel mobile rules in the panel's SCSS — `menu-hamburger.global.scss` is the shared default the studio previews verbatim (`./mega-menu.md` §6).
 
 ### Worked example — button (illustrative; the actual variant set evolves)
 

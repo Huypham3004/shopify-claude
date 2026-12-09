@@ -7,6 +7,17 @@ A design header is not ported like other sections. Other sections are usually wr
 Footers follow the same model — see `./footer-port.md` (it reuses everything below except the
 header-specific patterns in §6–§9).
 
+> [!NOTE]
+> **Base-3 variant.** Everything below describes the layout-dispatch header (folio-2 and themes derived from
+> it). Base-3 has **no `layout` setting and no `src/snippets/header-layout/` folder**: `header.liquid` renders one
+> structure (`header_style` default / pill, `logo_position`, `menu_type`, `event_type`), the nav via
+> `render 'menu-horizontal'` and the drawer via `render 'menu-hamburger'`. A design built on base-3 uses that
+> markup verbatim, so the port is steps A–C only — restyle `src/groups/headers/header/header.global.scss`
+> (where the design header SCSS lands); step D "new layout" and §4 do not apply (a structure base-3 can't
+> produce → ask). Mega-menu frame rules: `.xo-header .xo-menu-horizontal__mega-menu { … }` from the design header
+> SCSS → `header.global.scss`; per-panel frame and mobile rules stay in each panel's SCSS; never edit
+> `menu-horizontal.global.scss` / `menu-hamburger.global.scss` — `./mega-menu.md` §6.
+
 ## Contents
 
 1. Why there is exactly one header section
@@ -224,6 +235,9 @@ top-level link, exactly like `menu-horizontal`. It reuses the `megamenu-*` secti
 `header-group.json` (keyed by `index_nav`) — full dispatch model in `./mega-menu.md`. For a full-bleed panel,
 use `xo-measure` + `xo-measure-parent-selector` on the `<li>`. When the mega panel has content, hide the plain
 text drop-down (`.__mega:not(:empty) ~ .__col-panel { display: none }`).
+
+Base-3: `menu-horizontal` / `menu-hamburger` already emit both `<xo-mega-menu>` elements — the port adds one
+`megamenu-<x>` section per design panel (`./mega-menu.md`) and touches no menu markup.
 
 ## 9. Absolute (float-over-hero) mode
 
