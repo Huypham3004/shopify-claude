@@ -264,8 +264,10 @@ Targets (already exist — DO NOT create siblings):
 
 Other groups (popups, overlays, announcement-bar): **only create a new file** when the user explicitly says so in their own language.
 
+**Exception — mega-menu panels:** each design panel (`megamenu-*`, or wrapped in `<div xo-mega-menu-index="N">` on the design megamenu page) is its own `src/groups/headers/megamenu-<x>/` section. Reuse a structurally matching `megamenu-*` first; when none matches, creating the panel folder is allowed after asking **once per run** (one question listing every new panel), not per panel. Full rules: `.claude/skills/design-to-liquid/references/mega-menu.md`.
+
 **References:**
-- `.claude/skills/design-to-liquid/references/mega-menu.md` — mega-menu dispatch (`<template xo-mega-menu-name xo-mega-menu-index>` ↔ `<xo-mega-menu xo-name xo-index>` matching)
+- `.claude/skills/design-to-liquid/references/mega-menu.md` — mega-menu dispatch (`<template xo-mega-menu-name xo-mega-menu-index>` ↔ `<xo-mega-menu xo-name xo-index>` matching) + per-panel port (design megamenu page → `megamenu-<x>/` + `header-group.json` `index_nav`, frame SCSS placement)
 - `.claude/skills/design-to-liquid/references/modals.md` — modal architecture for any group containing `<xo-modal>` (search overlay, cart drawer, popups, quick-view, compare). Covers TRIGGER ↔ MODAL pairing, modal-content snippet API, predictive-search dispatch, cart-mini dispatch, port ladder extension for modal-shaped groups (always scope SCSS via `xo-modal[xo-name="X"]` to avoid cross-modal leak)
 - `.claude/skills/design-to-liquid/references/sections-to-liquid.md` § "Scope-style mirror rules" — 3 guidelines when Group port ladder Step B scope-styles a section to mimic an existing snippet's visual: (1) never override CSS properties driven by snippet schema settings (audit `var(--X)` references first), (2) breathing space lives on parent container as `padding-top`, never on child as `margin-top`, (3) hover/active/focus state values must mirror the equivalent primitive's variant SCSS exactly to avoid side-by-side inconsistency. With worked examples from the Folio header port.
 
