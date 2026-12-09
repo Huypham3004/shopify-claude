@@ -44,6 +44,7 @@ The script is the mechanical half. It reports, per page:
 - what sits **outside `<main>`** (header / footer / cart drawer / popups) — section **groups**, never template sections, always excluded
 - for each design section: the ported `src/sections/<name>`, resolved by exact name → a rename recorded in `.agent-state` → unresolved
 - every image url the section hard-codes, and whether it can become a picker reference
+- on a **megamenu page** (`megamenu.html`, `megamenu.<p>.html`, older `megamenus.html`): no template sections at all — every include is a header-group **mega panel**, listed with its `index_nav` (from the `<div xo-mega-menu-index="N">` wrapper; `?` when the page has no wrappers → ask) and its `src/groups/headers/` match. Those panels never reach Gate 1 and the page gets no template; port them with `design-to-liquid` (`.claude/skills/design-to-liquid/references/mega-menu.md`)
 
 Read its output; do not re-derive any of it by hand.
 
@@ -149,6 +150,7 @@ Close with a short gap report: what was skipped at Gate 1, what images are unres
 ## Conventions this skill must respect
 
 - **`<main>` is the boundary.** Header, footer, cart drawer, popups, announcement bar are section **groups** under `src/groups/` and are wired through `*-group.json`, never a page template.
+- **The megamenu page is not a template.** Its includes sit inside `<main>` but are mega panels (`src/groups/headers/megamenu-<x>/`, wired in `header-group.json` by `index_nav`).
 - **A template references a section `type`**, which is the directory name under `src/sections/` — not the design's name for it.
 - **Presets are demos.** `index.preset-1.json` / `.preset-2` / `.preset-3` are different stores. Writing one is not writing the others.
 - **Templates carry real demo copy**, not schema placeholders. Schema `default`s stay generic; the page template is where the design's actual words belong.

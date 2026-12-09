@@ -17,6 +17,12 @@ should never answer from memory:
      `xo-skin-*`, `xo-border-radius--*`, `xo-section-stack`, smooth-scroll attrs —
      the `html` key; `features` names the ones the theme must expose as settings,
      `unknown` lists xo-* classes with no recipe yet.)
+  5. On a megamenu page (`megamenu[.<p>].html`, older `megamenus.html`) the includes
+     are header-group mega PANELS, not template sections: each one wrapped in
+     `<div xo-mega-menu-index="N">` is reported under `mega_panels` with
+     `index_nav` N (no wrapper -> null = ask), resolved against
+     `src/groups/headers/`; `sections` stays empty so Gate 1 never lists them.
+     Label bars (`<div data-section-pages-label>`) carry no include and are ignored.
 
 Usage
   python3 scan-page.py --list
@@ -45,6 +51,10 @@ HTML_ATTR = re.compile(r'([:\w-]+)(?:\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))
 # <html> classes with a known meaning (design-to-liquid references/theme-features.md). Anything else
 # starting with `xo-` is reported as unknown so a run never silently drops a theme-level feature.
 KNOWN_HTML_CLASS = re.compile(r'^(no-js|js|xo-preset-[\w-]+|xo-skin-[\w-]+|xo-border-radius--[\w-]+|xo-section-stack)$')
+# Megamenu showcase page (design-to-liquid references/mega-menu.md): `megamenu.html`, `megamenu.<preset>.html`,
+# older `megamenus.html`. Its includes are header-group panels; the wrapper div carries the panel's index_nav.
+MEGA_PAGE = re.compile(r'^megamenus?(\.[\w-]+)?\.html$', re.I)
+MEGA_WRAP_TAIL = re.compile(r'<div\b[^>]*\bxo-mega-menu-index\s*=\s*["\']?(\d+)["\']?[^>]*>\s*$', re.I)
 
 
 # --------------------------------------------------------------------------
@@ -100,7 +110,23 @@ def parse_page(path):
         "in_main": names(inside),
         "outside_main": names(outside),
         "main_bounded": bounded,
+        "inside_html": inside,
     }
+
+
+def mega_panels(inside):
+    """Includes on a megamenu page, in order, each with the index_nav of its `xo-mega-menu-index`
+    wrapper (None when the include is bare — older `megamenus.html`)."""
+    chunk = HTML_COMMENT.sub("", inside)
+    out = []
+    for m in SECTION_INCLUDE.finditer(chunk):
+        folder, filename = m.group(1), m.group(2)
+        stem = filename[:-5] if filename.endswith(".html") else filename
+        variant = stem[len(folder) + 1:] if stem.startswith(folder + ".") else None
+        w = MEGA_WRAP_TAIL.search(chunk[max(0, m.start() - 400):m.start()])
+        out.append({"design_section": folder, "variant": variant,
+                    "index_nav": w.group(1) if w else None})
+    return out
 
 
 def html_flags(path):
@@ -151,6 +177,24 @@ def ported_sections(theme_root):
     if not os.path.isdir(d):
         return set()
     return {n for n in os.listdir(d) if os.path.isdir(os.path.join(d, n))}
+
+
+def header_panels(theme_root):
+    d = os.path.join(theme_root, "src", "groups", "headers")
+    if not os.path.isdir(d):
+        return set()
+    return {n for n in os.listdir(d) if os.path.isdir(os.path.join(d, n))}
+
+
+def resolve_panel(design_name, panels, state_text):
+    """Exact folder under src/groups/headers/, then a SECTION-MAP entry, else not ported."""
+    if design_name in panels:
+        return {"src_group": design_name, "how": "exact name match"}
+    m = re.search(r'^- `([a-z0-9][a-z0-9-]*)` ← design `' + re.escape(design_name) + r'` · `([^`]+)`',
+                  state_text, re.M)
+    if m:
+        return {"src_group": m.group(1), "how": f"SECTION-MAP → {m.group(2)}"}
+    return {"src_group": None, "how": "not ported — reuse a megamenu-* or create the panel (mega-menu.md §3)"}
 
 
 def resolve(design_name, ported, state_text):
@@ -264,10 +308,7 @@ def build_report(theme_root, design_src, page_file):
     imode = image_mode(design_src)
     known = manifest_filenames(imode["manifest"]) if imode["manifest"] else set()
 
-    rows = []
-    for item in parsed["in_main"]:
-        row = dict(item)
-        row.update(resolve(item["design_section"], ported, state_text))
+    def images_of(item):
         imgs = []
         for url in section_images(design_src, item["design_section"], item["variant"]):
             ref = to_picker(url)
@@ -279,10 +320,25 @@ def build_report(theme_root, design_src, page_file):
             else:
                 status = "NOT in manifest"
             imgs.append({"url": url, "picker": ref, "status": status})
-        row["images"] = imgs
-        rows.append(row)
+        return imgs
 
-    return {
+    is_mega = bool(MEGA_PAGE.match(page_file))
+    rows, panels = [], []
+    if is_mega:
+        existing = header_panels(theme_root)
+        for item in mega_panels(parsed["inside_html"]):
+            row = dict(item)
+            row.update(resolve_panel(item["design_section"], existing, state_text))
+            row["images"] = images_of(item)
+            panels.append(row)
+    else:
+        for item in parsed["in_main"]:
+            row = dict(item)
+            row.update(resolve(item["design_section"], ported, state_text))
+            row["images"] = images_of(item)
+            rows.append(row)
+
+    rep = {
         "page": page_file,
         "design_src": design_src,
         "main_bounded": parsed["main_bounded"],
@@ -291,10 +347,50 @@ def build_report(theme_root, design_src, page_file):
         "html": html_flags(path),
         "sections": rows,
     }
+    if is_mega:
+        rep["page_kind"] = "megamenu"
+        rep["mega_panels"] = panels
+        rep["megamenu_existing"] = sorted(n for n in header_panels(theme_root) if n.startswith("megamenu"))
+    return rep
+
+
+def print_mega_report(rep):
+    panels = rep["mega_panels"]
+    unknown = [p for p in panels if p["index_nav"] is None]
+    print("  megamenu page — %d header-group mega panel(s), NOT template sections "
+          "(design-to-liquid references/mega-menu.md)" % len(panels))
+    print("  image mode: %s" % rep["image_mode"])
+    if rep["groups_outside_main"]:
+        print("  outside <main> (section groups, excluded): %s"
+              % ", ".join(sorted(set(rep["groups_outside_main"]))))
+
+    print("\n  #  design panel            index_nav  ->  src/groups/headers/    how")
+    print("  -- ----------------------  ---------      ---------------------  ---")
+    for p in panels:
+        label = p["design_section"] + ("." + p["variant"] if p["variant"] else "")
+        idx = p["index_nav"] if p["index_nav"] is not None else "?"
+        mark = "  " if p["src_group"] and p["index_nav"] is not None else "!!"
+        print("  %s %-22s  %-9s  ->  %-21s  %s" % (mark, label[:22], idx, (p["src_group"] or "—")[:21], p["how"]))
+
+    print("\n  existing megamenu-* panels (reuse candidates): %s" % (", ".join(rep["megamenu_existing"]) or "-"))
+    if unknown:
+        print("  !! index_nav unknown (no xo-mega-menu-index wrapper) — ask; propose from the design header nav order:")
+        for p in unknown:
+            print("     - %s" % p["design_section"])
+
+    flagged = [(p, im) for p in panels for im in p["images"] if im["status"] != "verified"]
+    n_img = sum(len(p["images"]) for p in panels)
+    print("\n  images: %d referenced, %d need a decision" % (n_img, len(flagged)))
+    for p, im in flagged:
+        print("     - %-20s %s" % (p["design_section"][:20], im["url"][:78]))
+        print("       %s" % im["status"])
 
 
 def print_report(rep):
     print("\n─── design page: %s ───" % rep["page"])
+    if rep.get("page_kind") == "megamenu":
+        print_mega_report(rep)
+        return
     if not rep["main_bounded"]:
         print("  ! no <main> found — every xo-include was treated as a template section.")
         print("    Check the page by hand before trusting the order below.")
@@ -388,6 +484,10 @@ def main():
         print("\n═══ across %d page(s): %d distinct unported section(s) ═══" % (len(reports), len(miss)))
         for m in miss:
             print("  - " + m)
+        panels = [p for rep in reports for p in rep.get("mega_panels", [])]
+        if panels:
+            print("  + %d mega panel(s) on megamenu page(s) — header-group work, not template sections"
+                  " (%d without index_nav)" % (len(panels), sum(1 for p in panels if p["index_nav"] is None)))
 
 
 if __name__ == "__main__":
