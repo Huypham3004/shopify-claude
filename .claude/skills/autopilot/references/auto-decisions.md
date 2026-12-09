@@ -50,6 +50,7 @@ Working philosophy §1 names this as the exception).
 | Step 2 ladder C · new snippet variant | Approved under the run: add the numbered variant + dispatcher option + global-schema option, defaults unchanged for existing slots. Log it. In a wave: stop and report — the lead creates a `fix` issue |
 | Group ladder C (one new setting) | Proceed (surgical, default = current behaviour) |
 | Group ladder D (markup / new file) | New layout snippet per the Q1 header/footer row; editing an existing layout's markup only when rule 5 shows no other slot uses that layout. Popups / overlays: restyle via SCSS scoped to `xo-modal[xo-name="…"]`; markup change → new variant snippet, never a sibling group file |
+| Mega panel ladder B (new `src/groups/headers/megamenu-<x>/`, design-to-liquid `references/mega-menu.md` §3) | Approved under the run when no existing `megamenu-*` matches structurally; one D-NNN lists every new panel (the "ask once per run" answer). `index_nav` from the issue args |
 | modals E · new block types in shared rendering snippets | HITL (`fail`) — shared rendering contracts are out of scope for an unattended run |
 | "pause, consider a system-upgrade checkpoint" | Skip; note it under REPORT §Watch out |
 | build-page GATE 1 · unported / ambiguous section | Ambiguous → SECTION-MAP.md decides (it is the run's record). Unported because its port issue is HITL → build the template without it, log D-NNN, list under REPORT §Gaps. Never substitute a lookalike silently |

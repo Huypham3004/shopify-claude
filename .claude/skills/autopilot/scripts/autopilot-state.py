@@ -311,9 +311,13 @@ def cmd_scan(_):
     AP.mkdir(parents=True, exist_ok=True)
     (AP / "SCAN.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
     pages = data if isinstance(data, list) else [data]
-    secs, groups, presets, skipped = {}, set(), [], []
+    secs, groups, presets, skipped, mega = {}, set(), [], [], []
     for pg in pages:
         base, suffix, state = parse_page_name(pg["page"])
+        if pg.get("page_kind") == "megamenu":
+            mega += [f"{p['design_section']}={p['index_nav'] if p['index_nav'] is not None else '?'}"
+                     + (f" ({suffix})" if suffix else "") for p in pg.get("mega_panels", [])]
+            continue
         if state or base not in TEMPLATE_OF:
             skipped.append(pg["page"])
             continue
@@ -326,6 +330,7 @@ def cmd_scan(_):
     print(f"presets (design suffixes): Default{', ' + ', '.join(presets) if presets else ''}")
     print(f"sections in <main>: {len(secs)} · already resolvable: {sum(1 for v in secs.values() if v and 'not' not in v and 'ambig' not in v)}")
     print(f"groups outside <main>: {', '.join(sorted(groups)) or '-'}")
+    print(f"mega panels (megamenu page, index_nav): {', '.join(mega) or '-'}")
     print(f"image mode: {pages[0].get('image_mode') if pages else '-'}")
     ft = scan_features(pages)
     skins = sorted({x for v in ft["skin"].values() for x in v})
@@ -387,8 +392,13 @@ def cmd_seed(argv):
 
     # section → pages, variants; group names; page list
     sec_pages, sec_variants, grp_variants, tpl_pages, skipped = {}, {}, {}, [], []
+    mega = {}  # design panel -> {design preset: index_nav | None}, from megamenu pages (scan-page.py mega_panels)
     for pg in order:
         base, suffix, state = parse_page_name(pg["page"])
+        if pg.get("page_kind") == "megamenu":
+            for p in pg.get("mega_panels", []):
+                mega.setdefault(p["design_section"], {})[suffix or "default"] = p.get("index_nav")
+            continue
         if state or base not in TEMPLATE_OF:
             skipped.append(pg["page"])
             continue
@@ -472,6 +482,25 @@ def cmd_seed(argv):
                     phase="group", skill="design-to-liquid",
                     args=f"{g} — section group outside <main>; follow the group port ladder (header-port / footer-port / modals)",
                     blocked_by=[tok["default"]] + feat, gate=f"{GATE} port {g}", design=[g], group="default")
+
+    # Mega panels: one group issue per design panel, after the header (it owns the nav the panels hang off).
+    hdr = [grp[g] for g in gorder if g.startswith("header")] or list(grp.values()) or [tok["default"]] + feat
+    for name, idx in mega.items():
+        vals = sorted(set(idx.values()), key=lambda v: (v is None, v or ""))
+        if vals == [None]:
+            nav = "index_nav=? (no xo-mega-menu-index wrapper — derive it from the design header nav order, log a D-NNN)"
+        elif len(vals) == 1:
+            nav = f"index_nav={vals[0]}"
+        else:
+            nav = "index_nav per design preset: " + ", ".join(
+                f"{dp}={v if v is not None else '?'}" for dp, v in idx.items())
+        slug = name if name.startswith("megamenu") else f"megamenu-{name}"
+        grp[name] = mk(id=nxt(), slug=f"group-{slug}", title=f"Mega panel: port {name} ({nav.split(' (')[0]})",
+                       phase="group", skill="design-to-liquid",
+                       args=f"{name} — header-group mega panel from the design megamenu page, {nav}; "
+                            f"references/mega-menu.md: reuse a structurally matching src/groups/headers/megamenu-* "
+                            f"or create src/groups/headers/megamenu-<x>/, plus its header-group.json entry",
+                       blocked_by=hdr, gate=f"{GATE} port {name}", design=[name], group="default")
 
     port = {}
     for s, pgs in sec_pages.items():

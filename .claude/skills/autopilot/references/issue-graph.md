@@ -30,6 +30,7 @@ to one theme slot `preset-N` (`src/config/presets/preset-N.js` + `src/pages/**/*
 | 003… | Tokens: each design preset → its slot | `design-to-liquid` · Step 0 only | 002 | `S gate tokens` |
 | next | `feature-skin` / `feature-section-stack` — ONLY when a storefront page's `<html>` turns it on (`scan` lists them); the args carry the slot values | `design-to-liquid` · Step 0b, `references/theme-features.md` | every tokens issue | `S gate feature <name> preset-N=<value>…` |
 | next | One `group-<name>` per distinct include outside `<main>` (headers first, then footers, then the rest) | `design-to-liquid` · group port ladder | 002 | `S gate port <name>` |
+| next | One `group-megamenu-<x>` per distinct wrapped include on the megamenu page(s) — args carry `index_nav=N` (per design preset when they differ; `?` for an unwrapped `megamenus.html`) | `design-to-liquid` · `references/mega-menu.md` | the header group issue(s) | `S gate port <panel>` |
 | next | One `port-<section>` per distinct design section inside `<main>` of a storefront page, in first-use order (Default home first) | `design-to-liquid` · `<section> (design siblings …) — used on …` | 002 | `S gate port <section>` |
 | next | One `wire-groups-<preset>` per preset — the `*-group.preset-N.json` files (port ladder step A) | `design-to-liquid` · group wiring only | that preset's tokens + every group issue | `S gate templates` |
 | next | One `template-<page>` per storefront page | `build-page` · `<page> → src/pages/<folder>/<template>.preset-N.json` | that preset's tokens + the port issue of every section on the page | `S gate templates src/pages/<folder>` |
@@ -43,6 +44,11 @@ Why `complete-<preset>` exists: vite-xotiny copies only `src/pages/**/*.<PRESET>
 without a cart, search or 404 template. A clone that keeps the default slot's copy, brand name or
 collection handles is a visible bug on that demo, so the clone is rewritten from the slot's own design
 pages, not copied verbatim.
+
+The megamenu page (`megamenu.html`, `megamenu.<p>.html`, older `megamenus.html`) is not a template and not
+skipped: `scan-page.py` reports its includes as `mega_panels` (each `<div xo-mega-menu-index="N">` wrapper gives
+`index_nav`), and the seed turns each distinct panel into a `group-megamenu-<x>` issue. Every
+`wire-groups-<preset>` waits on them (the panels' `header-group.json` entries).
 
 Pages the seed skips: state pages (`<page>-empty[.<p>].html` — the empty state lives inside the live
 template's section, e.g. `main-cart` renders its own empty branch), and pages with no storefront template
@@ -65,8 +71,10 @@ The scanner reads names, not meaning. Before the first claim, skim the list and 
 - the same unit under two names (`image-banner` and `image-banner-split` that differ only by a modifier)
   → keep one port issue, list both names in its `design:` and args, delete the other file, re-point its
   dependants;
-- a design section that is clearly a mega-menu / drawer / popup content (lives outside `<main>` in
-  the component tree) → it belongs to a group issue;
+- a design section that is clearly drawer / popup content (only ever opened from site chrome) → it
+  belongs to a group issue. Mega panels need no fix-up when the design has a megamenu page — they sit
+  inside that page's `<main>` and the seed already made their `group-megamenu-<x>` issues; check the
+  `index_nav` args against the design header nav;
 - a theme that already ships ports of this design (a base cloned from an earlier port) → the port issues
   become audit-and-adjust: the issue still runs, maps the name and closes on its gate, but the expected
   change is small. Don't delete them — the map entry is what `build-page` needs;
@@ -83,7 +91,8 @@ Create with `S new --slug … --title … --phase … --skill … --args … --b
   design uses that no theme setting exposes) → one `fix` issue that owns the shared path, blocking the
   ports that need it. In a wave this is mandatory (teammates never write shared paths); solo it is
   preferred whenever a second section will need the same change.
-- **Mega-menu** found inside a header port → `group-megamenu-<name>`, blocked by the header issue.
+- **Mega-menu** found inside a header port with no megamenu page to seed it from (panel markup inline in the
+  design header) → `group-megamenu-<name>`, blocked by the header issue, `index_nav` in its args.
 - **Review FAIL with a recipe** (`theme-store-review/fixes/<ID>.md`) → one `fix` issue per FAIL id,
   `skill: theme-store-review`, args `apply fix <ID>`, gate `S gate review`; the review issue waits on
   them (add them to its `blocked_by`, set it back to `ready`).
