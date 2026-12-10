@@ -9,10 +9,23 @@ in the user's language. Skip a question when the audit already answers it (state
   demo stores.
 
 ## Section swaps (per area)
-- **Which variants?** List variant section ids found in the audit; let the user pick. If none exist: "Build variant
-  sections first (recommended), or add placeholders you'll create later?" — placeholders must be clearly marked in
-  the hand-off because they 404 until built.
-- **Labels and thumbnails**: auto SVG thumbnails (recommended, replace with screenshots later) vs. screenshot URLs now.
+- **Showcase page per area**: which page holds the variants (handle) — found in the audit, or to be built? If it
+  doesn't exist: "Build the showcase page first (recommended), or write the schema now against the agreed handle so
+  it works once the page is published?" Never guess a handle silently.
+- **Which variants?** All markers on the page (recommended — new variants appear without schema edits) vs. a fixed
+  list / order (`options` with values).
+- **Labels and thumbnails**: labels from the page headings (recommended) or custom; auto SVG thumbnails (replace with
+  screenshots later) vs. screenshot URLs now vs. none.
+
+## Inline vs drawer
+- **Which fields sit on the section itself (inline) instead of the drawer?** Typical: page-specific swaps (hero,
+  featured block) inline; global ones (header, footer, colors, radius, presets) in the drawer. Inline changes save
+  immediately and survive Reset — say so.
+- **Where** (only when not the field's own section): the section id key (`"__featured"`, recommended), a selector, or
+  an index (fragile). **Corner**: top-right (default) / top-left / bottom-right / bottom-left — pick one that doesn't
+  cover the section's own controls (header cart icons sit top-right).
+- **Button look**: built-in pill (recommended) · theme CSS variables `--xo-ts-inline-*` · own HTML via
+  `<template xo-inline-button>` (all buttons, or named per field).
 
 ## Global controls
 - **Corner radius**: expose all theme values (recommended) or a subset; default = current theme setting.

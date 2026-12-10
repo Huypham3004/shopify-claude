@@ -24,22 +24,21 @@
           "target": {
             "match": "__header"
           },
+          "page": "/pages/header-showcase",
           "options": [
             {
-              "label": "Default",
               "value": "default",
+              "label": "Default",
               "image": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20160%20100%22%3E%3Crect%20width%3D%22160%22%20height%3D%22100%22%20fill%3D%22%23f4f1ea%22%2F%3E%3Crect%20x%3D%2212%22%20y%3D%2212%22%20width%3D%2224%22%20height%3D%229%22%20rx%3D%222%22%20fill%3D%22%231f1f1f%22%2F%3E%3Cg%20fill%3D%22%231f1f1f%22%3E%3Crect%20x%3D%22100%22%20y%3D%2215%22%20width%3D%2212%22%20height%3D%223%22%20rx%3D%221.5%22%2F%3E%3Crect%20x%3D%22116%22%20y%3D%2215%22%20width%3D%2212%22%20height%3D%223%22%20rx%3D%221.5%22%2F%3E%3Crect%20x%3D%22132%22%20y%3D%2215%22%20width%3D%2212%22%20height%3D%223%22%20rx%3D%221.5%22%2F%3E%3C%2Fg%3E%3Crect%20x%3D%2212%22%20y%3D%2234%22%20width%3D%22136%22%20height%3D%2230%22%20rx%3D%223%22%20fill%3D%22%23ddd6c8%22%2F%3E%3Crect%20x%3D%2212%22%20y%3D%2270%22%20width%3D%2242%22%20height%3D%2222%22%20rx%3D%223%22%20fill%3D%22%23e8e2d6%22%2F%3E%3Crect%20x%3D%2259%22%20y%3D%2270%22%20width%3D%2242%22%20height%3D%2222%22%20rx%3D%223%22%20fill%3D%22%23e8e2d6%22%2F%3E%3Crect%20x%3D%22106%22%20y%3D%2270%22%20width%3D%2242%22%20height%3D%2222%22%20rx%3D%223%22%20fill%3D%22%23e8e2d6%22%2F%3E%3C%2Fsvg%3E"
             },
             {
+              "value": "centered-header",
               "label": "Centered logo",
-              "value": "header-center",
-              "section": "header-showcase-center",
               "image": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20160%20100%22%3E%3Crect%20width%3D%22160%22%20height%3D%22100%22%20fill%3D%22%23f4f1ea%22%2F%3E%3Cg%20fill%3D%22%231f1f1f%22%3E%3Crect%20x%3D%2212%22%20y%3D%2215%22%20width%3D%2212%22%20height%3D%223%22%20rx%3D%221.5%22%2F%3E%3Crect%20x%3D%2228%22%20y%3D%2215%22%20width%3D%2212%22%20height%3D%223%22%20rx%3D%221.5%22%2F%3E%3Crect%20x%3D%2244%22%20y%3D%2215%22%20width%3D%2212%22%20height%3D%223%22%20rx%3D%221.5%22%2F%3E%3C%2Fg%3E%3Crect%20x%3D%2268%22%20y%3D%2212%22%20width%3D%2224%22%20height%3D%229%22%20rx%3D%222%22%20fill%3D%22%231f1f1f%22%2F%3E%3Ccircle%20cx%3D%22140%22%20cy%3D%2216.5%22%20r%3D%224%22%20fill%3D%22%231f1f1f%22%2F%3E%3Crect%20x%3D%2212%22%20y%3D%2234%22%20width%3D%22136%22%20height%3D%2230%22%20rx%3D%223%22%20fill%3D%22%23ddd6c8%22%2F%3E%3Crect%20x%3D%2212%22%20y%3D%2270%22%20width%3D%2242%22%20height%3D%2222%22%20rx%3D%223%22%20fill%3D%22%23e8e2d6%22%2F%3E%3Crect%20x%3D%2259%22%20y%3D%2270%22%20width%3D%2242%22%20height%3D%2222%22%20rx%3D%223%22%20fill%3D%22%23e8e2d6%22%2F%3E%3Crect%20x%3D%22106%22%20y%3D%2270%22%20width%3D%2242%22%20height%3D%2222%22%20rx%3D%223%22%20fill%3D%22%23e8e2d6%22%2F%3E%3C%2Fsvg%3E"
             },
             {
+              "value": "minimal-header",
               "label": "Minimal",
-              "value": "header-minimal",
-              "section": "header-showcase-minimal",
               "image": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20160%20100%22%3E%3Crect%20width%3D%22160%22%20height%3D%22100%22%20fill%3D%22%23f4f1ea%22%2F%3E%3Crect%20x%3D%2212%22%20y%3D%2212%22%20width%3D%2224%22%20height%3D%229%22%20rx%3D%222%22%20fill%3D%22%231f1f1f%22%2F%3E%3Cg%20fill%3D%22%231f1f1f%22%3E%3Crect%20x%3D%22128%22%20y%3D%2212%22%20width%3D%2220%22%20height%3D%222.5%22%20rx%3D%221%22%2F%3E%3Crect%20x%3D%22128%22%20y%3D%2218%22%20width%3D%2220%22%20height%3D%222.5%22%20rx%3D%221%22%2F%3E%3C%2Fg%3E%3Crect%20x%3D%2212%22%20y%3D%2234%22%20width%3D%22136%22%20height%3D%2230%22%20rx%3D%223%22%20fill%3D%22%23ddd6c8%22%2F%3E%3Crect%20x%3D%2212%22%20y%3D%2270%22%20width%3D%2242%22%20height%3D%2222%22%20rx%3D%223%22%20fill%3D%22%23e8e2d6%22%2F%3E%3Crect%20x%3D%2259%22%20y%3D%2270%22%20width%3D%2242%22%20height%3D%2222%22%20rx%3D%223%22%20fill%3D%22%23e8e2d6%22%2F%3E%3Crect%20x%3D%22106%22%20y%3D%2270%22%20width%3D%2242%22%20height%3D%2222%22%20rx%3D%223%22%20fill%3D%22%23e8e2d6%22%2F%3E%3C%2Fsvg%3E"
             }
           ]
@@ -55,6 +54,21 @@
       ]
     },
     {
+      "title": "Sections (inline: shown on the section, not in the drawer)",
+      "fields": [
+        {
+          "type": "section-swap",
+          "id": "hero",
+          "label": "Hero",
+          "target": {
+            "match": "__hero_"
+          },
+          "page": "/pages/hero-showcase",
+          "inline": true
+        }
+      ]
+    },
+    {
       "title": "Footer",
       "open": false,
       "fields": [
@@ -65,16 +79,16 @@
           "target": {
             "match": "__footer"
           },
+          "page": "/pages/footer-showcase",
           "options": [
             {
-              "label": "Default",
               "value": "default",
+              "label": "Default",
               "image": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20160%20100%22%3E%3Crect%20width%3D%22160%22%20height%3D%22100%22%20fill%3D%22%23f4f1ea%22%2F%3E%3Crect%20x%3D%220%22%20y%3D%2262%22%20width%3D%22160%22%20height%3D%2238%22%20fill%3D%22%23e3ddd0%22%2F%3E%3Cg%20fill%3D%22%239b9384%22%3E%3Crect%20x%3D%2212%22%20y%3D%2272%22%20width%3D%2230%22%20height%3D%223%22%2F%3E%3Crect%20x%3D%2212%22%20y%3D%2280%22%20width%3D%2222%22%20height%3D%223%22%2F%3E%3Crect%20x%3D%2262%22%20y%3D%2272%22%20width%3D%2230%22%20height%3D%223%22%2F%3E%3Crect%20x%3D%2262%22%20y%3D%2280%22%20width%3D%2222%22%20height%3D%223%22%2F%3E%3Crect%20x%3D%22112%22%20y%3D%2272%22%20width%3D%2230%22%20height%3D%223%22%2F%3E%3Crect%20x%3D%22112%22%20y%3D%2280%22%20width%3D%2222%22%20height%3D%223%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E"
             },
             {
+              "value": "dark-footer",
               "label": "Dark",
-              "value": "footer-dark",
-              "section": "footer-showcase-dark",
               "image": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20160%20100%22%3E%3Crect%20width%3D%22160%22%20height%3D%22100%22%20fill%3D%22%23f4f1ea%22%2F%3E%3Crect%20x%3D%220%22%20y%3D%2256%22%20width%3D%22160%22%20height%3D%2244%22%20fill%3D%22%231f1f1f%22%2F%3E%3Cg%20fill%3D%22%238a8578%22%3E%3Crect%20x%3D%2212%22%20y%3D%2268%22%20width%3D%2230%22%20height%3D%223%22%2F%3E%3Crect%20x%3D%2212%22%20y%3D%2276%22%20width%3D%2222%22%20height%3D%223%22%2F%3E%3Crect%20x%3D%2262%22%20y%3D%2268%22%20width%3D%2230%22%20height%3D%223%22%2F%3E%3Crect%20x%3D%2262%22%20y%3D%2276%22%20width%3D%2222%22%20height%3D%223%22%2F%3E%3Crect%20x%3D%22112%22%20y%3D%2268%22%20width%3D%2230%22%20height%3D%223%22%2F%3E%3Crect%20x%3D%22112%22%20y%3D%2276%22%20width%3D%2222%22%20height%3D%223%22%2F%3E%3C%2Fg%3E%3Crect%20x%3D%2212%22%20y%3D%2288%22%20width%3D%22136%22%20height%3D%221%22%20fill%3D%22%23444%22%2F%3E%3C%2Fsvg%3E"
             }
           ]
@@ -144,7 +158,7 @@
             {
               "label": "Minimal",
               "values": {
-                "header": "header-minimal",
+                "header": "minimal-header",
                 "primary": "#1f1f1f",
                 "radius": "none"
               },
@@ -153,7 +167,7 @@
             {
               "label": "Bold",
               "values": {
-                "header": "header-center",
+                "header": "centered-header",
                 "primary": "#c0392b",
                 "radius": "lg"
               },

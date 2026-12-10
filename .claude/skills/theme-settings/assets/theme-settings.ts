@@ -9,7 +9,8 @@
  * File tự chứa ( chép thẳng vào theme cùng bộ nạp ), không import động bên trong. Cần:
  *   - xo-critical.js: @xo/utils ( window.XotinyUtils );
  *   - xo-webcomponents ( JS + CSS ): xo-modal / xo-modal-trigger / window.xoModal ( nút + drawer ), xo-collapse /
- *     xo-collapse-trigger ( nhóm đóng mở ). Thiếu xo-modal thì console.error, không im lặng.
+ *     xo-collapse-trigger ( nhóm đóng mở ), xo-popover / xo-popover-trigger / window.xoPopover ( field inline ).
+ *     Thiếu xo-modal thì console.error, không im lặng.
  * Mọi thứ ở light DOM ( xo-modal, xo-collapse dùng store chung, CSS toàn cục và document.querySelector của thư viện ).
  * Chống CSS theme: <style data-xo-theme-settings> trong <head>, selector bắt đầu bằng xo-theme-settings / .xo-ts.xo-ts,
  * class xo-ts__*; trong bảng all:revert ( độ ưu tiên cao hơn button {…}, h3 {…}, input {…} của theme ) rồi mới đặt style.
@@ -38,13 +39,26 @@
  *     "groups": [ { "title", "open"?, "fields": [ … ] } ] }
  * Field ( "type" ): section-swap, visibility, color, range, toggle, select, preset, link — khoá của từng loại xem validate().
  *
- * section-swap: mỗi bản thay là 1 file section riêng ( ví dụ dựng trong khu "showcase" của theme ), ghi section_id của nó
- * vào lựa chọn; render bằng setting mặc định của file section đó. Tải `<path hiện tại>?section_id=<section>`, thay
- * outerHTML của section đích bằng thẻ <div id="shopify-section-…" class="shopify-section"> trả về, chạy lại <script>
- * bên trong, bắn shopify:section:unload ( section cũ ) / shopify:section:load ( section mới ) { sectionId } như theme editor,
- * rồi xo:dom:load lên section mới để global.ts của thư viện chạy lại trong đó ( xo-measure, hover level… ).
- * "Mặc định" ( value "default" ) gắn lại đúng phần tử gốc. Phản hồi được cache ( bộ nhớ + sessionStorage ), tải trước khi
- * rê / focus vào lựa chọn.
+ * section-swap: các bản thay nằm trong 1 TRANG SHOWCASE dựng bằng Liquid thật ( "page": "/pages/hero-showcase", cùng
+ * origin ), render đúng setting đã lưu của từng bản. Tải cả trang 1 lần ( mọi bản thay cùng lúc ), mỗi MỐC là 1 lựa chọn:
+ *   - section có id chứa "__heading_" ( trong #xo-main-content ): "…__heading_banner" → value "banner";
+ *   - <header class="xo-demo-hf__heading"> ( trang header / footer: section group nằm ngoài <main> ) → value theo chữ.
+ * Nhãn = chữ tiêu đề trong mốc. Section của bản thay: .shopify-section đầu tiên sau mốc ( trước mốc kế / <hr> / <main> )
+ * khớp target.match ( id chứa / class, ví dụ "__header" bỏ qua main-predictive-search ) hoặc chứa target.selector, không
+ * có thì section đầu tiên; "pick" ( selector ) chọn khác. "options" không bắt buộc: có thì chỉ giữ các value ghi ra,
+ * theo thứ tự đó, đè label / image. Thay outerHTML của section đích, chạy lại <script> bên trong, bắn
+ * shopify:section:unload ( section cũ ) / shopify:section:load ( section mới ) { sectionId } như theme editor, rồi
+ * xo:dom:load lên section mới để global.ts của thư viện chạy lại trong đó ( xo-measure, hover level… ).
+ * "Mặc định" ( value "default" ) gắn lại đúng phần tử gốc. Danh sách bản thay ( HTML từng section ) cache bộ nhớ +
+ * sessionStorage ( "cache" giây ). Chỉ request khi khách bấm ( mở drawer / popover inline ), hoặc lúc tải trang nếu có
+ * bản đã lưu cần dựng lại.
+ *
+ * Inline ( "inline" trên field ): field hiện ở nút nhỏ trên góc section thay vì trong drawer. true: section đích của field;
+ * chuỗi: id ( hoặc chuỗi con của id / class, như target.match ) của section muốn đặt nút; số: index ( vị trí trong mọi
+ * .shopify-section ); { "section"?, "position"?, "label"?, "button"? } với section là chuỗi / số / { match | selector | index }
+ * ( position: top-right mặc định, top-left, bottom-right, bottom-left ). Bấm nút mở xo-popover ( xo-portal: top layer, tự lật,
+ * bám theo khi cuộn, đóng khi bấm ra ngoài / Esc ) chứa field. Đổi ở đây là áp + lưu ngay; Đặt lại / đóng drawer không
+ * đụng tới field inline.
  *
  * Xem thử / Áp dụng / Đặt lại ( 1 quy tắc: đóng mà không Áp dụng là bỏ ):
  *   - đổi lựa chọn: áp ngay lên trang ( xem thử ), CHƯA lưu;
@@ -63,6 +77,12 @@
  * Style từ ngoài: biến --xo-ts-accent / -accent-fg / -bg / -fg / -muted / -line / -radius / -width / -font / -z / -backdrop
  * đặt trên xo-theme-settings; class xo-ts-fab, xo-ts__drawer, xo-ts__group-btn, xo-ts__opt… ( viết selector
  * .xo-ts.xo-ts .xo-ts__… để thắng lớp reset ).
+ * Nút inline nằm TRONG SECTION ( không trong xo-theme-settings ): biến đặt trên :root / body / section —
+ * --xo-ts-inline-bg / -fg / -radius / -padding / -font-size / -shadow / -offset / -z ( không có thì theo --xo-ts-accent… ).
+ * Selector riêng 1 field: .xo-ts-inline[data-xo-ts-inline="<id>"]. HTML riêng: <template xo-inline-button> ( mọi nút ) hoặc
+ * <template xo-inline-button="<tên>"> ( field có inline.button = "<tên>" ) đặt trong <xo-theme-settings>; phần tử
+ * [data-xo-ts-label] nhận tên field ( inline.label nếu có ), [data-xo-ts-icon] xoay khi đang tải. Template là 1 <button>
+ * thì dùng chính nút đó ( style tự lo ), không thì bọc trong <button class="xo-ts-inline__custom"> không style.
  * API: open(), close() ( = X: bỏ thay đổi ), apply(), reset(), getValues(), setValue( id, value ).
  */
 import { XoComponent, customElements, clamp, debounce, objectParse, storage, PropTypes, PropUpdateParams } from '@xo/utils';
@@ -84,8 +104,8 @@ interface Opt {
   value: string;
   label?: string;
   image?: string;
-  /** section-swap: section_id của bản thay ( mỗi bản là 1 file section riêng ) */
-  section?: string;
+  /** section-swap: HTML section của bản thay ( cắt từ trang showcase ) */
+  html?: string;
   /** link */
   url?: string;
   /** preset */
@@ -99,8 +119,17 @@ interface Field {
   info?: string;
   /** section-swap / visibility: Target ( hoặc selector ). color / range / toggle / select: selector. link: "_blank" */
   target?: Target | string;
-  section?: string;
+  /** section-swap: đường dẫn trang showcase ( cùng origin ) */
+  page?: string;
+  /** section-swap: selector chọn section trong mỗi bản ( mặc định theo target ) */
+  pick?: string;
+  /** Hiện ở nút trên góc section thay vì trong drawer ( validate() chuẩn hoá thành Inline ) */
+  inline?: Inline;
   options: Opt[];
+  /** section-swap: "options" ghi trong schema ( lọc / sắp / đè nhãn các bản lấy từ trang ) */
+  want?: Opt[];
+  /** section-swap: đã có danh sách bản thay từ trang */
+  loaded?: boolean;
   var?: string;
   unit?: string;
   min?: number;
@@ -113,6 +142,16 @@ interface Field {
   off?: string;
   default?: Value;
   keep?: boolean;
+}
+
+interface Inline {
+  /** Section đặt nút, cùng cách tìm như target ( match | selector | index ). Không có: section đích của field */
+  section?: Target;
+  position: string;
+  /** Chữ trên nút ( mặc định label của field ) */
+  label?: string;
+  /** Tên <template xo-inline-button="…"> dùng cho nút này */
+  button?: string;
 }
 
 interface Group {
@@ -162,6 +201,11 @@ const TYPES = ['section-swap', 'visibility', 'color', 'range', 'toggle', 'select
 /** Loại có giá trị ( lưu khi Áp dụng ): bắt buộc id */
 const VALUED = ['section-swap', 'visibility', 'color', 'range', 'toggle', 'select'];
 const POSITIONS = ['bottom-right', 'bottom-left', 'middle-right', 'middle-left', 'top-right', 'top-left'];
+const CORNERS = ['top-right', 'top-left', 'bottom-right', 'bottom-left'];
+/** Mốc của 1 bản thay trong trang showcase */
+const MARK = '.shopify-section[id*="__heading_"],.xo-demo-hf__heading';
+/** Góc đặt nút inline → xo-placement của xo-popover ( mở về phía trong section, xo-popover tự lật khi thiếu chỗ ) */
+const POP_PLACEMENT: Dict<string> = { 'top-right': 'bottom-right', 'top-left': 'bottom-left', 'bottom-right': 'top-right', 'bottom-left': 'top-left' };
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const JS_TYPE = /^(?:|text\/javascript|application\/javascript|module)$/i;
 const ICON =
@@ -179,11 +223,12 @@ interface ModalApi {
 
 const xoModalApi = () => (window as any).xoModal as ModalApi | undefined;
 
+const xoPopoverApi = () => (window as any).xoPopover as { close(name: string): void } | undefined;
+
 /** Số instance: xo-name của xo-modal không trùng khi có nhiều bảng */
 let instances = 0;
 
 const isObj = (v: unknown): v is Dict => !!v && typeof v === 'object' && !Array.isArray(v);
-const enc = encodeURIComponent;
 const sectionIdOf = (el: Element) => el.id.replace(/^shopify-section-/, '');
 let uidN = 0;
 const uid = () => `xts${++uidN}`;
@@ -238,13 +283,52 @@ function parseText(text: string): { data?: Dict; error?: string } {
   }
 }
 
-/** Lựa chọn "giữ section gốc" của section-swap */
-const isOriginal = (f: Field, o: Opt) => o.value === DEFAULT || !(o.section || f.section);
+/** Chữ → value ( "Default header" → "default-header" ) */
+const slug = (t: string) =>
+  t
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+/**
+ * Các bản thay của field section-swap trong trang showcase: mỗi mốc ( MARK ) 1 bản, section là .shopify-section đầu
+ * tiên sau mốc khớp pick / target ( dừng ở mốc kế, <hr>, <main> ), không có thì section đầu tiên ( trừ khi ghi pick )
+ */
+function extract(doc: Document, f: Field): Opt[] {
+  const t: Target = isObj(f.target) ? (f.target as Target) : { selector: f.target as string };
+  const fits = (el: Element) => {
+    try {
+      if (f.pick) return el.matches(f.pick) || !!el.querySelector(f.pick);
+      if (t.match) return el.id.includes(t.match) || el.classList.contains(t.match);
+      return !!t.selector && (el.matches(t.selector) || !!el.querySelector(t.selector));
+    } catch {
+      return false;
+    }
+  };
+  const out: Opt[] = [];
+  doc.querySelectorAll(MARK).forEach((m) => {
+    const run: Element[] = [];
+    for (let el = m.nextElementSibling; el && !el.matches(`${MARK},hr,main`); el = el.nextElementSibling) {
+      if (el.classList.contains('shopify-section')) run.push(el);
+    }
+    const hit = run.find(fits) || (f.pick ? null : run[0]);
+    if (!hit) return;
+    const label = ((m.querySelector('h1,h2,h3,h4,h5,h6') || m).textContent || '').replace(/\s+/g, ' ').trim();
+    const base = /__heading_(.+)$/.exec(m.id)?.[1] || slug(label) || 'mau';
+    let value = base;
+    for (let n = 2; value === DEFAULT || out.some((o) => o.value === value); n++) value = `${base}-${n}`;
+    out.push({ value, label: label || value, html: hit.outerHTML });
+  });
+  return out;
+}
 
 /**
  * Kiểm schema, trả bản đã chuẩn hoá. Lỗi ( errors ) = không dựng được panel; cảnh báo ( warnings ) = bỏ field / lựa chọn
  * sai, phần còn lại vẫn chạy. Khoá theo loại:
- *   section-swap  id, target { match | selector | index }, options [ { label, value, section, image? } ] ( khoá khác: bỏ qua )
+ *   section-swap  id, target { match | selector | index }, page, pick?, options? [ { value, label?, image? } ]
  *   visibility    id, target, label, default? ( true = hiện )
  *   color         id, var, target?, default?, swatches?
  *   range         id, var, target?, min, max, step, unit?, default?
@@ -254,6 +338,8 @@ const isOriginal = (f: Field, o: Opt) => o.value === DEFAULT || !(o.section || f
  * { match | selector | index, inner? } ( inner: selector bên trong section ). Target section được áp lại sau mỗi lần đổi section.
  *   preset        options [ { label, values: { id: value }, image? } ] ( hoặc label + values ở field )
  *   link          options [ { label, url, image? } ], target?: "_blank", keep?: true
+ * Mọi loại: inline? true | "<id section>" | index | { section?: chuỗi | index | { match | selector | index }, position?,
+ *   label?, button? } ( hiện trên góc section, không ở drawer )
  */
 function validate(data: Dict): Checked {
   const errors: string[] = [];
@@ -286,26 +372,53 @@ function validate(data: Dict): Checked {
     if (type === 'toggle' && !f.attr && !f.class) return bad('cần "attr" hoặc "class"');
     if (type === 'select' && !f.attr && !('class' in f) && !f.var) return bad('cần "attr", "class" hoặc "var"');
     if (typeof f.attr === 'string' && /^on/i.test(f.attr)) return bad('không cho đặt attribute on…');
+    const swap = type === 'section-swap';
+    if (swap && !(typeof f.page === 'string' && /^\/(?!\/)/.test(f.page))) return bad('thiếu "page": đường dẫn trang showcase bắt đầu bằng "/", ví dụ "/pages/hero-showcase"');
 
     let options: Opt[] = [];
     if (['section-swap', 'select', 'preset', 'link'].includes(type)) {
-      const list = Array.isArray(f.options) ? f.options : type === 'preset' && isObj(f.values) ? [{ label: f.label, image: f.image, values: f.values }] : null;
-      if (!list || !list.length) return bad('thiếu "options" ( mảng )');
+      const list = Array.isArray(f.options) ? f.options : type === 'preset' && isObj(f.values) ? [{ label: f.label, image: f.image, values: f.values }] : swap ? [] : null;
+      if (!list || (!list.length && !swap)) return bad('thiếu "options" ( mảng )');
       list.forEach((o: unknown, i: number) => {
         const oat = `${at}.options[${i}]`;
         if (!isObj(o)) return warnings.push(`${oat}: phải là object → bỏ qua`);
-        const opt = { ...o, value: String(o.value ?? o.section ?? i) } as Opt;
+        const opt = { ...o, value: String(o.value ?? i) } as Opt;
+        delete opt.html;
         if (type === 'link' && !safeUrl(o.url)) return warnings.push(`${oat}: url không hợp lệ ( chỉ http / https ): ${JSON.stringify(o.url)} → bỏ qua`);
         if (type === 'preset' && !isObj(o.values)) return warnings.push(`${oat}: thiếu "values" → bỏ qua`);
         // Ảnh: http / https hoặc data:image ( ảnh nhỏ nhúng thẳng )
         if (opt.image && !(safeUrl(opt.image) || /^data:image\//.test(opt.image))) delete opt.image;
         return options.push(opt);
       });
-      if (!options.length) return bad('không còn lựa chọn hợp lệ');
-      // section-swap luôn có lựa chọn giữ section gốc
-      if (type === 'section-swap' && !options.some((o) => isOriginal(f as Field, o))) options = [{ label: 'Mặc định', value: DEFAULT }, ...options];
+      if (!options.length && !swap) return bad('không còn lựa chọn hợp lệ');
     }
     const out = { ...f, id, options } as Field;
+    // section-swap: lúc đầu chỉ có "Mặc định" ( giữ section gốc ), các bản thay tới khi tải xong trang showcase
+    if (swap) {
+      out.want = options.filter((o) => o.value !== DEFAULT);
+      out.options = [options.find((o) => o.value === DEFAULT) || { label: 'Mặc định', value: DEFAULT }];
+      delete out.loaded;
+    }
+    delete out.inline;
+    if (f.inline != null && f.inline !== false) {
+      const cfg: Dict = isObj(f.inline) ? f.inline : { section: f.inline === true ? undefined : f.inline };
+      // section: "chuỗi" ( như match ) | số ( index ) | { match?, selector?, index? }
+      const raw = cfg.section;
+      const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+      let section: Target | undefined;
+      if (typeof raw === 'string' && str(raw)) section = { match: str(raw)!.replace(/^#/, '') };
+      else if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0) section = { index: raw };
+      else if (isObj(raw)) {
+        const t: Target = { match: str(raw.match)?.replace(/^#/, ''), selector: str(raw.selector), index: Number.isInteger(raw.index) && raw.index >= 0 ? raw.index : undefined };
+        if (t.match || t.selector || t.index !== undefined) section = t;
+      }
+      if (raw != null && !section) warnings.push(`${at} ( "${id}" ): inline.section không hợp lệ ( chuỗi, số index hoặc { match | selector | index } ) → dùng section đích`);
+      const onSection = swap || type === 'visibility' || isObj(f.target);
+      if (!section && !onSection) warnings.push(`${at} ( "${id}" ): inline cần "section" ( target không phải section ) → hiện ở drawer`);
+      else {
+        out.inline = { section, position: CORNERS.includes(cfg.position) ? cfg.position : 'top-right', label: str(cfg.label), button: str(cfg.button) };
+      }
+    }
     if (type === 'range') {
       out.min = Number(f.min ?? 0);
       out.max = Number(f.max ?? 100);
@@ -339,6 +452,8 @@ function coerce(f: Field, v: unknown): Value | undefined {
     case 'section-swap':
     case 'select': {
       const s = String(v);
+      // section-swap chưa tải trang showcase: nhận tạm, swap() báo lỗi nếu trang không có bản này
+      if (f.type === 'section-swap' && !f.loaded && s) return s;
       return f.options.some((o) => o.value === s) ? s : undefined;
     }
     case 'toggle':
@@ -361,7 +476,7 @@ function coerce(f: Field, v: unknown): Value | undefined {
   }
 }
 
-/** HTML trả về từ ?section_id= → thẻ wrapper .shopify-section ( script trong <template> chưa chạy ) */
+/** HTML section cắt từ trang showcase → thẻ wrapper .shopify-section ( script trong <template> chưa chạy ) */
 function toSection(html: string): Element | null {
   const tpl = document.createElement('template');
   tpl.innerHTML = html;
@@ -397,6 +512,22 @@ xo-theme-settings .xo-ts-fab[aria-busy=true] svg{animation:xo-ts-rot .8s linear 
 xo-theme-settings .xo-ts-spin[hidden]{display:none}
 @keyframes xo-ts-rot{to{transform:rotate(1turn)}}
 @media (prefers-reduced-motion:reduce){xo-theme-settings .xo-ts-fab.xo-ts-fab{transition:none}}
+xo-theme-settings>xo-popover{z-index:var(--xo-ts-z,2147483000)}
+.xo-ts-inline.xo-ts-inline{all:unset;position:absolute;z-index:var(--xo-ts-inline-z,100);display:block;margin:0;padding:0}
+.xo-ts-inline[data-pos^=top]{top:var(--xo-ts-inline-offset,10px)}
+.xo-ts-inline[data-pos^=bottom]{bottom:var(--xo-ts-inline-offset,10px)}
+.xo-ts-inline[data-pos$=right]{right:var(--xo-ts-inline-offset,10px)}
+.xo-ts-inline[data-pos$=left]{left:var(--xo-ts-inline-offset,10px)}
+.xo-ts-inline .xo-ts-inline__btn.xo-ts-inline__btn{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:5px;padding:var(--xo-ts-inline-padding,5px 10px 5px 7px);border-radius:var(--xo-ts-inline-radius,999px);background:var(--xo-ts-inline-bg,var(--xo-ts-accent,#161616));color:var(--xo-ts-inline-fg,var(--xo-ts-accent-fg,#fff));font:600 var(--xo-ts-inline-font-size,11.5px)/1.2 var(--xo-ts-font,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);letter-spacing:normal;text-transform:none;white-space:nowrap;box-shadow:var(--xo-ts-inline-shadow,0 0 0 1px rgba(255,255,255,.22),0 3px 12px rgba(0,0,0,.18));cursor:pointer;opacity:.92;transition:opacity .2s;-webkit-tap-highlight-color:transparent}
+.xo-ts-inline .xo-ts-inline__custom.xo-ts-inline__custom{all:unset;display:block;cursor:pointer}
+.xo-ts-inline .xo-ts-inline__custom.xo-ts-inline__custom:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.xo-ts-inline .xo-ts-inline__btn.xo-ts-inline__btn:hover{opacity:1}
+.xo-ts-inline .xo-ts-inline__btn.xo-ts-inline__btn:focus-visible{outline:2px solid var(--xo-ts-accent,#161616);outline-offset:3px}
+.xo-ts-inline .xo-ts-inline__btn.xo-ts-inline__btn svg{display:block;flex:none;width:13px;height:13px;fill:none;stroke:currentColor}
+.xo-ts-inline .xo-ts-inline__btn.xo-ts-inline__btn>span{all:unset}
+.xo-ts-inline [aria-busy=true] :is(.xo-ts-inline__btn>svg,[data-xo-ts-icon]){animation:xo-ts-rot .8s linear infinite}
+.xo-ts-inline xo-popover-trigger{display:block;margin:0;padding:0}
+.xo-ts-inline xo-popover-trigger[xo-active] .xo-ts-inline__btn.xo-ts-inline__btn{opacity:1}
 `;
 
 /**
@@ -494,6 +625,11 @@ const CSS_PANEL = `
 & .xo-ts__msg--ok{color:#067647}
 & .xo-ts__row{display:flex;flex-wrap:wrap;gap:8px}
 @media (max-width:640px){&{width:100vw}& .xo-ts__drawer{box-shadow:none}& .xo-ts__textarea{font-size:16px}}
+&.xo-ts-pop{width:min(340px,calc(100vw - 24px));height:auto;max-height:min(70vh,560px);margin:0;padding:0;overflow:auto;overscroll-behavior:contain;border:1px solid var(--ln);border-radius:var(--rd);background:var(--bg);box-shadow:0 18px 50px rgba(0,0,0,.22)}
+& .xo-ts__pop-head{display:flex;align-items:center;gap:8px;padding:6px 6px 0 16px;font-weight:650}
+& .xo-ts__pop-head span{flex:1}
+& .xo-ts__pop-body{padding:6px 16px 16px}
+& .xo-ts__wait{align-self:center;justify-self:center;flex:none;width:18px;height:18px;margin:0 8px;border:2px solid rgba(127,127,127,.3);border-top-color:var(--ac);border-radius:50%;animation:xo-ts-rot .8s linear infinite}
 `.replace(/&/g, '.xo-ts.xo-ts');
 
 /** Chèn CSS 1 lần vào <head> ( dùng chung mọi instance ) */
@@ -525,6 +661,9 @@ export class ThemeSettings extends XoComponent<Props> {
   /** Giá trị khách đã chọn ( đang xem thử ); lưu localStorage khi Áp dụng */
   private values: Dict<Value> = {};
 
+  /** Giá trị đã lưu ( Áp dụng, hoặc đổi ở field inline ): bản ghi vào localStorage */
+  private saved: Dict<Value> = {};
+
   /** id field section-swap / visibility → section của nó ( null: trang này không có ) */
   private slots = new Map<string, Slot | null>();
 
@@ -534,9 +673,14 @@ export class ThemeSettings extends XoComponent<Props> {
   /** src các script đã có trên trang ( không nạp lại khi section mới chứa cùng script ) */
   private seenSrc = new Set<string>();
 
-  private html = new Map<string, string>();
+  /** Danh sách bản thay theo trang showcase + cách chọn section ( catKey ): tải 1 lần mỗi phiên */
+  private catalogs = new Map<string, Promise<Opt[]>>();
 
-  private pending = new Map<string, Promise<string>>();
+  /** Trang showcase đang tải / vừa tải ( các field cùng trang dùng chung 1 request ) */
+  private docs = new Map<string, Promise<Document>>();
+
+  /** Field inline: nút trên section + popover chứa field */
+  private inl = new Map<string, { pin: HTMLElement; pop: HTMLElement; box: HTMLElement; name: string }>();
 
   private errs = new Map<string, string>();
 
@@ -612,6 +756,8 @@ export class ThemeSettings extends XoComponent<Props> {
     }
     // xo-modal tạo sau khi đọc schema: biết drawer mở bên trái hay phải ngay từ đầu
     this.mountModal();
+    // Nút inline ( popover nằm trong phần tử này, vừa bị dựng lại )
+    this.refresh();
     // Bộ nạp ghi nhận khách đã bấm nút trước khi component về: mở drawer khi xo-modal sẵn sàng
     if (this.hasAttribute('xo-open-on-load')) this.openWhenReady();
   }
@@ -631,6 +777,7 @@ export class ThemeSettings extends XoComponent<Props> {
   unmount() {
     this.ac.abort();
     clearTimeout(this.timer);
+    this.clearInline();
   }
 
   propUpdate({ name }: PropUpdateParams<Props>) {
@@ -653,7 +800,8 @@ export class ThemeSettings extends XoComponent<Props> {
 
   /** Lưu lựa chọn đang xem ( localStorage, giữ khi chuyển trang ) rồi đóng drawer ( không bỏ thay đổi ) */
   public apply() {
-    this.save();
+    this.saved = { ...this.values };
+    this.persist();
     this.emit(EVENT_APPLY, { detail: { values: { ...this.values } }, bubbles: true });
     if (this.isOpen && this.modalReady()) {
       this.keep = true;
@@ -693,20 +841,31 @@ export class ThemeSettings extends XoComponent<Props> {
     } else {
       this.applyField(f, v);
     }
-    // Giữ cả giá trị trùng mặc định: phải áp lại lên section mới sau khi đổi section. Chỉ xem thử: lưu khi Áp dụng
+    // Giữ cả giá trị trùng mặc định: phải áp lại lên section mới sau khi đổi section. Chỉ xem thử: lưu khi Áp dụng.
+    // Field inline: lưu ngay ( không có nút Áp dụng ); đang kéo / chọn màu ( emit false ) thì chờ lúc thả
     this.values[id] = v;
+    if (f.inline && emit) {
+      this.saved[id] = v;
+      this.persist();
+    }
     this.sync();
     if (emit) this.emit(EVENT, { detail: { id, value: v }, bubbles: true });
     return true;
   }
 
-  /** Đặt lại: theme về như cũ ( section gốc, biến CSS / attribute / class gốc ), xoá bản đã lưu. Không đóng drawer */
+  /**
+   * Đặt lại: theme về như cũ ( section gốc, biến CSS / attribute / class gốc ), xoá bản đã lưu. Không đóng drawer.
+   * Field inline giữ nguyên ( lưu riêng, không thuộc drawer )
+   */
   public reset() {
-    this.values = {};
+    const inline = (d: Dict<Value>) => Object.keys(d).reduce<Dict<Value>>((o, id) => (this.fields.get(id)?.inline ? { ...o, [id]: d[id] } : o), {});
+    this.values = inline(this.values);
+    this.saved = inline(this.saved);
     this.extra = {};
-    storage.removeItem(this.key());
+    this.persist();
     this.errs.clear();
-    this.restoreAll();
+    this.restoreAll(true);
+    this.refresh();
     this.sync();
     this.emit(EVENT_RESET, { bubbles: true });
   }
@@ -730,6 +889,7 @@ export class ThemeSettings extends XoComponent<Props> {
     const parsed = parseText(text);
     const res: Checked = parsed.error ? { schema: null, errors: [parsed.error], warnings: [] } : validate(parsed.data!);
     this.restoreAll();
+    this.clearInline();
     this.schema = res.schema;
     this.problem = res.errors[0] || '';
     this.fields.clear();
@@ -741,7 +901,9 @@ export class ThemeSettings extends XoComponent<Props> {
     }
     res.warnings.forEach((w) => console.warn(`[${TAG}] ${w}`));
     const raw: Dict = first ? objectParse<Dict>(storage.getItem(this.key()) || '{}') : this.values;
+    const rawSaved: Dict = first ? raw : this.saved;
     this.values = {};
+    this.saved = {};
     if (this.schema) {
       const byEl = new Map<Element, Slot>();
       this.schema.groups.forEach((g) => g.fields.forEach((f) => this.fields.set(f.id, f)));
@@ -762,8 +924,13 @@ export class ThemeSettings extends XoComponent<Props> {
         if (v !== undefined) this.values[id] = v;
         else if (first && !f) this.extra[id] = raw[id];
       });
+      Object.keys(rawSaved).forEach((id) => {
+        const f = this.fields.get(id);
+        const v = f && VALUED.includes(f.type) ? coerce(f, rawSaved[id]) : undefined;
+        if (v !== undefined) this.saved[id] = v;
+      });
       this.applyLocal();
-      // Section đổi được tải ngay ( song song ); đã có trong sessionStorage thì thay luôn, không chờ
+      // Có bản lưu: tải trang showcase ngay để dựng lại ( song song ); đã có trong sessionStorage thì thay luôn
       Object.keys(this.values).forEach((id) => {
         const f = this.fields.get(id)!;
         if (f.type === 'section-swap') this.swap(f, this.values[id] as string).catch((e) => !this.ac.signal.aborted && console.warn(`[${TAG}] section-swap "${id}":`, e));
@@ -771,10 +938,14 @@ export class ThemeSettings extends XoComponent<Props> {
     }
     this.updateFab();
     if (this.dw) this.renderBody();
+    else this.refresh();
   }
 
-  private save() {
-    storage.setItem(this.key(), JSON.stringify({ ...this.extra, ...this.values }));
+  /** Ghi bản lưu ( giữ cả mục không thuộc schema hiện tại ); rỗng thì xoá */
+  private persist() {
+    const data = { ...this.extra, ...this.saved };
+    if (Object.keys(data).length) storage.setItem(this.key(), JSON.stringify(data));
+    else storage.removeItem(this.key());
   }
 
   private val(id: string): Value {
@@ -787,7 +958,7 @@ export class ThemeSettings extends XoComponent<Props> {
     const el = this.els(f)[0];
     switch (f.type) {
       case 'section-swap':
-        return f.options.find((o) => isOriginal(f, o))!.value;
+        return DEFAULT;
       case 'visibility':
         return true;
       case 'toggle':
@@ -869,6 +1040,7 @@ export class ThemeSettings extends XoComponent<Props> {
       if (f.type === 'section-swap') this.swap(f, this.values[f.id] as string).catch(() => {});
       else this.applyField(f, this.values[f.id]);
     });
+    this.placeInline();
     if (!this.dw) return;
     let any = false;
     this.groupEls.forEach(({ el, ids }) => {
@@ -977,88 +1149,140 @@ export class ThemeSettings extends XoComponent<Props> {
     });
   }
 
-  /** Trả trang về gốc: section gốc, giá trị gốc của mọi thứ đã sửa */
-  private restoreAll() {
+  /**
+   * Trả trang về gốc: section gốc, giá trị gốc của mọi thứ đã sửa. keepInline: giữ section của field inline
+   * section-swap, rồi áp lại giá trị còn lại ( this.values lúc đó chỉ còn field inline )
+   */
+  private restoreAll(keepInline = false) {
+    const held = new Set<Slot>();
+    if (keepInline) this.fields.forEach((f) => f.inline && f.type === 'section-swap' && this.slots.get(f.id) && held.add(this.slots.get(f.id)!));
     new Set(this.slots.values()).forEach((s) => {
-      if (!s) return;
+      if (!s || held.has(s)) return;
       s.token++;
       this.replace(s, s.original, false, false);
     });
     this.touched.forEach((saved, el) => saved.forEach((v, k) => this.write(el as HTMLElement, k, v)));
     this.touched.clear();
+    if (keepInline) this.applyLocal();
   }
 
   // ---------- Đổi section ----------
 
-  /** URL ( cũng là khoá cache ): đúng <đường dẫn hiện tại>?section_id=<section>, không tham số nào khác */
-  private sectionUrl(f: Field, o: Opt) {
-    return `${location.pathname}?section_id=${enc(o.section || f.section!)}`;
+  /** Khoá cache danh sách bản thay: trang + cách chọn section ( 2 field cùng trang, khác target: 2 danh sách ) */
+  private catKey(f: Field) {
+    const t = isObj(f.target) ? (f.target as Target) : { selector: f.target as string };
+    return `${f.page}|${f.pick || t.match || t.selector || ''}`;
   }
 
-  /** HTML đã có sẵn ( bộ nhớ / sessionStorage còn hạn ), không thì null */
-  private peek(url: string): string | null {
-    const mem = this.html.get(url);
-    if (mem != null) return mem;
+  /** Danh sách bản thay đã lưu trong sessionStorage ( còn hạn ), không thì null */
+  private peek(key: string): Opt[] | null {
     const ttl = (this.schema?.cache ?? 600) * 1000;
     try {
-      const hit = ttl > 0 && JSON.parse(sessionStorage.getItem(`xo-ts:${url}`) || 'null');
-      if (hit && Date.now() - hit.t < ttl && typeof hit.h === 'string') {
-        this.html.set(url, hit.h);
-        return hit.h;
-      }
+      const hit = ttl > 0 && JSON.parse(sessionStorage.getItem(`xo-ts:${key}`) || 'null');
+      if (hit && Date.now() - hit.t < ttl && Array.isArray(hit.v)) return hit.v;
     } catch {
       // sessionStorage bị chặn / hỏng
     }
     return null;
   }
 
-  private fetchSection(url: string): Promise<string> {
-    let p = this.pending.get(url);
+  /** Tải + parse trang showcase ( cùng origin ). Các field cùng trang dùng chung 1 request; giữ Document 30 giây */
+  private page(path: string): Promise<Document> {
+    let p = this.docs.get(path);
     if (p) return p;
-    // Chỉ tải cùng origin ( HTML section của chính store, tin như theme editor )
-    if (new URL(url, location.href).origin !== location.origin) return Promise.reject(new Error('chỉ tải section cùng origin'));
-    p = fetch(url, { credentials: 'same-origin', signal: this.ac.signal })
+    const url = new URL(path, location.href);
+    // Chỉ tải cùng origin ( HTML của chính store, tin như theme editor )
+    if (url.origin !== location.origin) return Promise.reject(new Error('chỉ tải trang cùng origin'));
+    url.hash = '';
+    p = fetch(url.href, { credentials: 'same-origin', signal: this.ac.signal })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.text();
       })
-      .then((text) => {
-        this.html.set(url, text);
-        try {
-          if ((this.schema?.cache ?? 600) > 0) sessionStorage.setItem(`xo-ts:${url}`, JSON.stringify({ t: Date.now(), h: text }));
-        } catch {
-          // đầy / bị chặn: chỉ cache trong bộ nhớ
-        }
-        return text;
-      })
-      .finally(() => this.pending.delete(url));
-    this.pending.set(url, p);
+      .then((text) => new DOMParser().parseFromString(text, 'text/html'));
+    this.docs.set(path, p);
+    const drop = () => window.setTimeout(() => this.docs.get(path) === p && this.docs.delete(path), 30000);
+    p.then(drop, () => this.docs.delete(path));
     return p;
+  }
+
+  /** Các bản thay của field ( trang showcase ): bộ nhớ → sessionStorage → tải trang */
+  private variants(f: Field): Promise<Opt[]> {
+    const key = this.catKey(f);
+    let p = this.catalogs.get(key);
+    if (p) return p;
+    const hit = this.peek(key);
+    p = hit
+      ? Promise.resolve(hit)
+      : this.page(f.page!).then((doc) => {
+          const list = extract(doc, f);
+          if (!list.length) throw new Error(`trang ${f.page} không có mẫu nào ( mốc ${MARK} )`);
+          try {
+            if ((this.schema?.cache ?? 600) > 0) sessionStorage.setItem(`xo-ts:${key}`, JSON.stringify({ t: Date.now(), v: list }));
+          } catch {
+            // đầy / bị chặn: chỉ cache trong bộ nhớ
+          }
+          return list;
+        });
+    p.catch(() => this.catalogs.delete(key));
+    this.catalogs.set(key, p);
+    return p;
+  }
+
+  /**
+   * Lấy các bản thay của field section-swap ( 1 lần ) rồi vẽ lại lựa chọn ở drawer / popover. Chỉ gọi khi khách bấm
+   * ( mở drawer, mở popover inline ) hoặc khi có bản lưu cần dựng lại. Lỗi: ghi vào field rồi ném tiếp
+   */
+  private loadOptions(f: Field): Promise<void> {
+    if (f.type !== 'section-swap' || f.loaded) return Promise.resolve();
+    return this.variants(f).then(
+      (list) => {
+        if (this.fields.get(f.id) !== f) return; // schema đã đổi
+        const want = f.want || [];
+        const pick: (Opt | undefined)[] = want.length
+          ? want.map((o) => {
+              const v = list.find((x) => x.value === o.value);
+              if (!v) console.warn(`[${TAG}] "${f.id}": trang ${f.page} không có mẫu "${o.value}" ( có: ${list.map((x) => x.value).join(', ')} )`);
+              return v && { ...v, ...o, html: v.html };
+            })
+          : list;
+        f.options = [f.options[0], ...(pick.filter(Boolean) as Opt[])];
+        f.loaded = true;
+        if (this.errs.get(f.id)?.startsWith('Không tải được trang')) this.errs.delete(f.id);
+        this.redraw(f);
+      },
+      (error) => {
+        if (!this.ac.signal.aborted && this.fields.get(f.id) === f) {
+          this.errs.set(f.id, `Không tải được trang ${f.page} ( ${(error as Error).message} ).`);
+          this.redraw(f);
+        }
+        throw error;
+      },
+    );
   }
 
   /** Thay section. false: đã có lần chọn mới hơn. Trang không có section này: true ( vẫn lưu giá trị ) */
   private async swap(f: Field, value: string): Promise<boolean> {
     const slot = this.slots.get(f.id);
     if (!slot) return true;
-    const o = f.options.find((x) => x.value === value)!;
     const token = ++slot.token;
-    if (isOriginal(f, o)) {
+    if (value === DEFAULT) {
       this.replace(slot, slot.original, false);
       return true;
     }
-    const url = this.sectionUrl(f, o);
-    let html = this.peek(url);
-    if (html == null) {
+    if (!f.loaded) {
       this.busy(slot, true);
       try {
-        html = await this.fetchSection(url);
+        await this.loadOptions(f);
       } finally {
         this.busy(slot, false);
       }
     }
     if (token !== slot.token) return false;
-    const el = toSection(html);
-    if (!el) throw new Error('phản hồi không có section');
+    const o = f.options.find((x) => x.value === value);
+    if (!o?.html) throw new Error(`trang ${f.page} không có mẫu "${value}"`);
+    const el = toSection(o.html);
+    if (!el) throw new Error('mẫu không có section');
     this.replace(slot, el, true);
     return true;
   }
@@ -1139,8 +1363,8 @@ export class ThemeSettings extends XoComponent<Props> {
     // Nút tĩnh do snippet in ra ( hiện trước khi JS chạy ): dùng lại, không tạo nút thứ 2. Không có thì tạo mới
     const own = this.querySelector<HTMLButtonElement>('button.xo-ts-fab');
     const focused = !!own && document.activeElement === own;
-    // Giữ <style> của snippet ( CSS tối thiểu của nút tĩnh )
-    this.replaceChildren(...Array.from(this.querySelectorAll(':scope > style')));
+    // Giữ <style> của snippet ( CSS tối thiểu của nút tĩnh ) và <template xo-inline-button> ( HTML nút inline )
+    this.replaceChildren(...Array.from(this.querySelectorAll(':scope > style, :scope > template[xo-inline-button]')));
     this.modal = null;
     this.dw = null;
     this.footEl = null;
@@ -1187,6 +1411,8 @@ export class ThemeSettings extends XoComponent<Props> {
           this.build();
           // Trang có thể đã đổi ( section thêm / bớt ): tính lại field nào dùng được
           this.refresh();
+          // Khách vừa bấm mở: lúc này mới tải trang showcase của các field section-swap trong drawer
+          this.fields.forEach((f) => !f.inline && this.available(f) && this.loadOptions(f).catch(() => {}));
           this.fab.setAttribute('aria-expanded', 'true');
         }),
         api.on('close', this.modalName, () => {
@@ -1269,8 +1495,6 @@ export class ThemeSettings extends XoComponent<Props> {
     d.addEventListener('click', this.onClick, sig);
     d.addEventListener('input', this.onInput, sig);
     d.addEventListener('change', this.onInput, sig);
-    d.addEventListener('pointerover', this.onHover, sig);
-    d.addEventListener('focusin', this.onHover, sig);
     // xo-collapse-trigger chỉ đổi xo-active: aria-expanded của nút nhóm theo đó
     const mo = new MutationObserver((records) =>
       records.forEach((r) => {
@@ -1311,7 +1535,9 @@ export class ThemeSettings extends XoComponent<Props> {
     // Mỗi nhóm: xo-collapse-trigger ( nút ) + xo-collapse ( nội dung ), xo-name riêng. open: false thì đóng sẵn
     const run = ++this.renderN;
     this.schema?.groups.forEach((g, i) => {
-      if (!g.fields.length) return;
+      // Field inline nằm trên section, không ở drawer
+      const fields = g.fields.filter((f) => !f.inline);
+      if (!fields.length) return;
       const name = `${this.modalName}-${run}-${i}`;
       const open = g.open !== false;
       const cid = uid();
@@ -1323,9 +1549,13 @@ export class ThemeSettings extends XoComponent<Props> {
             { 'xo-name': name, 'xo-active': open },
             h('button', { type: 'button', class: 'xo-ts__group-btn', 'aria-expanded': String(open), 'aria-controls': cid, text: g.title || 'Tuỳ chọn' }),
           ),
-          h('xo-collapse' as 'div', { 'xo-name': name, id: cid, 'xo-duration': 250, 'xo-active': open }, h('div', { class: 'xo-ts__group-body' }, ...g.fields.map((f) => this.renderField(f)))),
+          h(
+            'xo-collapse' as 'div',
+            { 'xo-name': name, id: cid, 'xo-duration': 250, 'xo-active': open },
+            h('div', { class: 'xo-ts__group-body' }, ...fields.map((f) => this.boxes.set(f.id, this.renderField(f)).get(f.id))),
+          ),
         );
-      this.groupEls.push({ el: group, ids: g.fields.map((f) => f.id) });
+      this.groupEls.push({ el: group, ids: fields.map((f) => f.id) });
       this.ui.append(group);
     });
     this.emptyEl = h('p', { class: 'xo-ts__empty', hidden: true, text: 'Trang này không có tuỳ chọn nào để đổi. Mở bảng ở trang khác ( trang chủ, sản phẩm… ) để thấy thêm.' });
@@ -1363,15 +1593,29 @@ export class ThemeSettings extends XoComponent<Props> {
         ),
       );
     } else {
-      const list = h('div', { class: f.options.some((o) => o.image) ? 'xo-ts__opts xo-ts__opts--img' : 'xo-ts__opts', role: 'group', 'aria-labelledby': f.label ? lid : null });
-      f.options.forEach((o, i) => list.append(this.renderOption(f, o, i)));
       if (f.label) box.append(h('div', { class: 'xo-ts__label', id: lid, text: f.label }));
-      box.append(list);
+      box.append(this.renderOpts(f, f.label ? lid : null));
     }
     if (f.info) box.append(h('p', { class: 'xo-ts__info', text: f.info }));
     box.append(h('p', { class: 'xo-ts__err', role: 'alert', hidden: true }));
-    this.boxes.set(f.id, box);
     return box;
+  }
+
+  /** Danh sách lựa chọn. section-swap chưa có bản thay: "Mặc định" + vòng xoay đang tải ( lỗi thì thôi ) */
+  private renderOpts(f: Field, labelledby: string | null) {
+    const list = h('div', { class: f.options.some((o) => o.image) ? 'xo-ts__opts xo-ts__opts--img' : 'xo-ts__opts', role: 'group', 'aria-labelledby': labelledby });
+    f.options.forEach((o, i) => list.append(this.renderOption(f, o, i)));
+    if (f.type === 'section-swap' && !f.loaded && !this.errs.has(f.id)) list.append(h('span', { class: 'xo-ts__wait', role: 'status', 'aria-label': 'Đang tải các mẫu' }));
+    return list;
+  }
+
+  /** Vẽ lại lựa chọn của field ( drawer + popover inline ) sau khi tải xong / lỗi danh sách bản thay */
+  private redraw(f: Field) {
+    [this.boxes.get(f.id), this.inl.get(f.id)?.box].forEach((box) => {
+      const old = box?.querySelector('.xo-ts__opts');
+      if (old) old.replaceWith(this.renderOpts(f, old.getAttribute('aria-labelledby')));
+    });
+    this.sync();
   }
 
   private renderOption(f: Field, o: Opt, i: number) {
@@ -1408,36 +1652,38 @@ export class ThemeSettings extends XoComponent<Props> {
     );
   }
 
-  /** Đồng bộ UI theo giá trị hiện tại */
+  /** Đồng bộ UI ( drawer + popover inline ) theo giá trị hiện tại */
   private sync() {
-    if (!this.dw) return;
-    this.boxes.forEach((box, id) => {
-      const f = this.fields.get(id)!;
-      const v = this.val(id);
-      box.querySelectorAll<HTMLElement>('[data-o]').forEach((b) => {
-        const i = +b.dataset.o!;
-        const o = f.options[i];
-        let on: boolean;
-        if (b.hasAttribute('data-sw')) on = (coerce(f, f.swatches![i]) ?? '') === v;
-        else if (f.type === 'preset') on = Object.keys(o.values!).every((k) => this.fields.has(k) && coerce(this.fields.get(k)!, o.values![k]) === this.val(k));
-        else on = o.value === v;
-        b.setAttribute('aria-pressed', String(on));
-        b.toggleAttribute('data-loading', !!o && this.loadingOpt.get(id) === o.value && !b.hasAttribute('data-sw'));
-      });
-      const input = box.querySelector<HTMLInputElement>('input');
-      // Ô chọn màu tự do: sáng viền khi màu đang dùng không nằm trong các ô mẫu
-      if (input?.type === 'color') input.toggleAttribute('data-on', !(f.swatches || []).some((c) => (coerce(f, c) ?? '') === v));
-      if (input?.type === 'checkbox') input.checked = !!v;
-      else if (input && input.value !== String(v)) input.value = String(v);
-      // Thanh trượt: phần đã kéo tô màu nhấn ( WebKit / Blink không có ::range-progress )
-      if (input?.type === 'range') input.style.setProperty('--p', `${((+v - f.min!) / Math.max(f.max! - f.min!, 1e-9)) * 100}%`);
-      const out = box.querySelector('output,code');
-      if (out) out.textContent = f.type === 'range' ? `${v}${f.unit || ''}` : String(v);
-      const err = box.querySelector<HTMLElement>('.xo-ts__err')!;
-      err.textContent = this.errs.get(id) || '';
-      err.hidden = !this.errs.has(id);
-      box.setAttribute('aria-busy', String(this.loadingOpt.has(id)));
+    this.boxes.forEach((box, id) => this.syncBox(box, id));
+    this.inl.forEach(({ box }, id) => this.syncBox(box, id));
+  }
+
+  private syncBox(box: HTMLElement, id: string) {
+    const f = this.fields.get(id)!;
+    const v = this.val(id);
+    box.querySelectorAll<HTMLElement>('[data-o]').forEach((b) => {
+      const i = +b.dataset.o!;
+      const o = f.options[i];
+      let on: boolean;
+      if (b.hasAttribute('data-sw')) on = (coerce(f, f.swatches![i]) ?? '') === v;
+      else if (f.type === 'preset') on = Object.keys(o.values!).every((k) => this.fields.has(k) && coerce(this.fields.get(k)!, o.values![k]) === this.val(k));
+      else on = o.value === v;
+      b.setAttribute('aria-pressed', String(on));
+      b.toggleAttribute('data-loading', !!o && this.loadingOpt.get(id) === o.value && !b.hasAttribute('data-sw'));
     });
+    const input = box.querySelector<HTMLInputElement>('input');
+    // Ô chọn màu tự do: sáng viền khi màu đang dùng không nằm trong các ô mẫu
+    if (input?.type === 'color') input.toggleAttribute('data-on', !(f.swatches || []).some((c) => (coerce(f, c) ?? '') === v));
+    if (input?.type === 'checkbox') input.checked = !!v;
+    else if (input && input.value !== String(v)) input.value = String(v);
+    // Thanh trượt: phần đã kéo tô màu nhấn ( WebKit / Blink không có ::range-progress )
+    if (input?.type === 'range') input.style.setProperty('--p', `${((+v - f.min!) / Math.max(f.max! - f.min!, 1e-9)) * 100}%`);
+    const out = box.querySelector('output,code');
+    if (out) out.textContent = f.type === 'range' ? `${v}${f.unit || ''}` : String(v);
+    const err = box.querySelector<HTMLElement>('.xo-ts__err')!;
+    err.textContent = this.errs.get(id) || '';
+    err.hidden = !this.errs.has(id);
+    box.setAttribute('aria-busy', String(this.loadingOpt.has(id)));
   }
 
   private onClick = (e: MouseEvent) => {
@@ -1470,18 +1716,6 @@ export class ThemeSettings extends XoComponent<Props> {
     } else {
       // Kéo / chọn màu: áp ngay, sự kiện change mới bắn xo:theme-settings:change
       this.setValue(f.id, el.value, commit);
-    }
-  };
-
-  /** Rê / focus vào lựa chọn section-swap: tải trước */
-  private onHover = (e: Event) => {
-    const b = (e.target as Element).closest?.<HTMLElement>('[data-o]');
-    const f = b && this.fields.get(b.dataset.f!);
-    if (!b || f?.type !== 'section-swap' || !this.slots.get(f.id)) return;
-    const o = f.options[+b.dataset.o!];
-    if (!isOriginal(f, o)) {
-      const url = this.sectionUrl(f, o);
-      if (this.peek(url) == null) this.fetchSection(url).catch(() => {});
     }
   };
 
@@ -1529,6 +1763,148 @@ export class ThemeSettings extends XoComponent<Props> {
     if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).catch(fallback);
     fallback();
     return Promise.resolve();
+  }
+
+  // ---------- Inline ( nút trên góc section + popover ) ----------
+
+  /**
+   * Section đặt nút inline: inline.section ( id / chuỗi con id / class ) hoặc section đích của field. inline.section là
+   * section đang bị thay ( bởi field này hay field khác ): theo phần tử đang hiện, không mất nút sau khi đổi. null: không đặt
+   */
+  private inlineHost(f: Field): HTMLElement | null {
+    if (!this.available(f)) return null;
+    const t = f.inline!.section;
+    let el: Element | null | undefined = this.slots.get(f.id)?.current;
+    if (t) {
+      // match / selector khớp phần tử GỐC của 1 section đang bị thay: theo phần tử đang hiện. index: thay section giữ
+      // nguyên vị trí nên tìm thẳng trên trang là ra phần tử đang hiện
+      const fits = (s: Element) => {
+        if (t.match && (s.id.includes(t.match) || s.classList.contains(t.match))) return true;
+        try {
+          return !!t.selector && (s.matches(t.selector) || !!s.querySelector(t.selector));
+        } catch {
+          return false;
+        }
+      };
+      const slot = Array.from(new Set(this.slots.values())).find((s) => s && fits(s.original));
+      el = slot ? slot.current : this.resolve(t);
+    }
+    return el?.isConnected ? (el as HTMLElement) : null;
+  }
+
+  /** Đặt / dời nút inline theo section hiện tại ( section đích vừa bị thay thì dời sang phần tử mới ) */
+  private placeInline() {
+    this.fields.forEach((f) => {
+      if (!f.inline) return;
+      const host = this.inlineHost(f);
+      let it = this.inl.get(f.id);
+      if (!host) {
+        // Gỡ nút: xo-popover tự đóng ( trigger không còn trên trang )
+        it?.pin.remove();
+        return;
+      }
+      if (!it) it = this.makeInline(f);
+      if (it.pin.parentElement === host) return;
+      // Nút đặt tuyệt đối theo section: section static thì cho relative ( sticky / absolute / fixed giữ nguyên )
+      if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+      // Section vừa bị thay: dời nút ngay trong cùng task, xo-popover coi là di chuyển, vẫn mở và bám theo nút mới
+      host.append(it.pin);
+    });
+  }
+
+  private clearInline() {
+    this.inl.forEach(({ pin, pop }) => {
+      pin.remove();
+      pop.remove();
+    });
+    this.inl.clear();
+  }
+
+  /**
+   * Trong section: <div class="xo-ts-inline" data-pos> <xo-popover-trigger> <button class="xo-ts-inline__btn"> </div>.
+   * Trong xo-theme-settings: <xo-popover xo-portal xo-placement> <xo-theme-settings-panel class="xo-ts xo-ts-pop">
+   * ( đầu: tên + nút đóng, thân: field ). Định vị, lật, bám khi cuộn, hiệu ứng, Esc, bấm ra ngoài, focus: của xo-popover.
+   * Bấm nút: lúc này mới tải trang showcase ( section-swap )
+   */
+  private makeInline(f: Field) {
+    injectStyle('panel', CSS_PANEL);
+    const name = `${this.modalName}-${uid()}`;
+    const label = f.label || f.id;
+    const pos = f.inline!.position;
+    const btn = this.inlineButton(f.inline!, f.inline!.label || label);
+    const placement = POP_PLACEMENT[pos];
+    const box = this.renderField(f);
+    // Danh sách lựa chọn: tên field đã ở đầu popover
+    if (f.options.length) box.querySelector(':scope > .xo-ts__label')?.remove();
+    const close = h('button', { type: 'button', class: 'xo-ts__close', 'aria-label': 'Đóng' });
+    close.innerHTML = CLOSE;
+    close.addEventListener('click', () => xoPopoverApi()?.close(name));
+    const panel = h(
+      'xo-theme-settings-panel' as 'div',
+      { class: 'xo-ts xo-ts-pop', role: 'dialog', 'aria-label': label },
+      h('div', { class: 'xo-ts__pop-head' }, h('span', { text: label }), close),
+      h('div', { class: 'xo-ts__pop-body' }, box),
+    );
+    const pop = h(
+      'xo-popover' as 'div',
+      { 'xo-name': name, 'xo-placement': placement, 'xo-animate': placement.startsWith('top') ? 'fade-down' : 'fade-up', 'xo-duration': 350, 'xo-offset': 8, 'xo-portal': '' },
+      panel,
+    );
+    const pin = h('div', { class: 'xo-ts-inline', 'data-pos': pos, 'data-xo-ts-inline': f.id }, h('xo-popover-trigger' as 'div', { 'xo-name': name }, btn));
+    const sig = { signal: this.ac.signal };
+    panel.addEventListener('click', this.onClick, sig);
+    panel.addEventListener('input', this.onInput, sig);
+    panel.addEventListener('change', this.onInput, sig);
+    // Bấm mở ( chuột, Enter / Space ): lúc này mới request trang showcase; đang tải thì icon trên nút xoay
+    btn.addEventListener(
+      'click',
+      () => {
+        if (f.type !== 'section-swap' || f.loaded) return;
+        btn.setAttribute('aria-busy', 'true');
+        this.loadOptions(f)
+          .catch(() => {})
+          .then(() => btn.removeAttribute('aria-busy'));
+      },
+      sig,
+    );
+    if (!window.customElements.get('xo-popover')) {
+      const t = window.setTimeout(() => !window.customElements.get('xo-popover') && console.error(`[${TAG}] Cần xo-popover của xo-webcomponents cho field inline "${f.id}".`), 3000);
+      this.ac.signal.addEventListener('abort', () => clearTimeout(t));
+    }
+    this.append(pop);
+    const it = { pin, pop, box, name };
+    this.inl.set(f.id, it);
+    this.syncBox(box, f.id);
+    return it;
+  }
+
+  /**
+   * Nút inline: <template xo-inline-button="<inline.button>"> → <template xo-inline-button> ( không tên ) → nút mặc định.
+   * Template do theme viết ( Liquid, tin như HTML của theme ); chữ từ schema chỉ đi qua textContent
+   */
+  private inlineButton(cfg: Inline, text: string): HTMLElement {
+    const tpls = Array.from(this.querySelectorAll<HTMLTemplateElement>(':scope > template[xo-inline-button]'));
+    const tpl = (cfg.button && tpls.find((t) => t.getAttribute('xo-inline-button') === cfg.button)) || tpls.find((t) => !t.getAttribute('xo-inline-button'));
+    if (cfg.button && tpl?.getAttribute('xo-inline-button') !== cfg.button) console.warn(`[${TAG}] Không có <template xo-inline-button="${cfg.button}"> → dùng nút mặc định`);
+    let btn: HTMLElement;
+    if (!tpl) {
+      btn = h('button', { type: 'button', class: 'xo-ts-inline__btn' }, h('span', { text }));
+      btn.insertAdjacentHTML('afterbegin', ICON);
+    } else {
+      const frag = tpl.content.cloneNode(true) as DocumentFragment;
+      frag.querySelectorAll('[data-xo-ts-label]').forEach((el) => (el.textContent = text));
+      const only = frag.children.length === 1 ? frag.firstElementChild : null;
+      if (only instanceof HTMLButtonElement) {
+        if (!only.getAttribute('type')) only.type = 'button';
+        btn = only;
+      } else {
+        btn = h('button', { type: 'button', class: 'xo-ts-inline__custom' });
+        btn.append(frag);
+      }
+    }
+    btn.setAttribute('aria-haspopup', 'dialog');
+    if (!btn.hasAttribute('title') && !btn.textContent!.trim()) btn.setAttribute('aria-label', text);
+    return btn;
   }
 
   // ---------- Tab sửa schema ( tác giả ) ----------

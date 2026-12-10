@@ -14,31 +14,76 @@ grep -rn "import.meta.glob" src/utils src/main.ts | head   # folders auto-import
 ```
 
 Need: `xo-critical` (provides `@xo/utils` / `window.XotinyUtils`) and `xo-webcomponents` JS **and** CSS (xo-modal,
-xo-collapse). If the JS bundle isn't loaded on the storefront, stop and tell the user — the panel cannot open.
+xo-collapse, and xo-popover for inline fields). If the JS bundle isn't loaded on the storefront, stop and tell the
+user — the panel cannot open.
 
 Check decorators are enabled for TS (`experimentalDecorators` in `tsconfig.json`) — the component uses
 `@customElements`. Other theme `.ts` files using `@customElements` (e.g. in `src/scripts/`) are enough evidence.
 
-## 2. Sections that can be swapped
+## 2. Sections that can be swapped → showcase pages
+
+section-swap reads its variants from **showcase pages** (one fetch per page, see `schema-reference.md` §4), not
+from `?section_id=`. For each swappable area find (or plan) its page:
 
 ```bash
-ls src/groups/*/ ; cat src/groups/headers/header-group.json | head -60    # header group: section keys + types
-ls src/sections/                                                          # section folders = section file names
-grep -rln "showcase" src/sections src/groups 2>/dev/null                 # variant sections, if the author keeps them apart
+ls src/groups/*/ ; cat src/groups/headers/header-group.json | head -60    # live header group: section keys + types
+find src/pages -name "page.*.json" | xargs grep -l '"heading_' 2>/dev/null  # page templates already laid out as showcases
+grep -rln "xo-demo-hf__heading" src 2>/dev/null                           # demo layout for header / footer groups
+grep -rn "showcase" src/pages src/layout src/groups 2>/dev/null | head
 ```
 
-For each candidate:
+**Template sections (hero, featured collection, image-with-text…)** — a page template (`src/pages/page/page.<name>.json`
+in this theme family → `templates/page.<name>.json`) whose `order` alternates a heading section and the variant:
 
-- **section_id to request** = the section file name (folder / `.liquid` name), e.g. `header`, `header-2`,
-  `footer-dark`. `?section_id=<name>` renders that file with its schema **defaults** (not the group's saved settings).
-  If a variant should look different from the default file, it must be its own section file.
-- **Storefront wrapper**: group sections render as `<div|header id="shopify-section-sections--<id>__<key>"
-  class="shopify-section shopify-section-group-header-group …">`. Use the key suffix as `match`
-  (`"__header"`, `"__footer"`, `"__announcement-bar"`). Template sections render as
-  `shopify-section-template--<id>__<key>` — match on `__<key>` or a class the section adds (e.g. `xo-section-header`).
-- Prefer `match` > `selector` > `index`. `index` changes when sections are added/hidden — only as fallback.
+```json
+{
+  "sections": {
+    "heading_intro":  { "type": "<a heading / rich-text section>", "settings": { "title": "<em>Default</em> hero" } },
+    "hero_intro":     { "type": "hero", "settings": { … } },
+    "heading_banner": { "type": "<same heading section>", "settings": { "title": "<em>Banner</em> hero" } },
+    "hero_banner":    { "type": "hero-banner", "settings": { … } }
+  },
+  "order": ["heading_intro", "hero_intro", "heading_banner", "hero_banner"]
+}
+```
 
-Report a table: purpose → current section → candidate variant section ids (exist? yes/no) → target `match`.
+- Section key `heading_<value>` → wrapper id `…__heading_<value>` → option value `<value>`; its first `h1`–`h6` is the
+  option label. Any section type that prints a heading works (reuse the theme's section-heading / rich-text section;
+  don't invent one if one exists).
+- The variant's key should share a suffix with the live target so `target.match` fits both (live home `hero_intro`,
+  showcase `hero_banner` → `match: "__hero_"`), or rely on "first section after the marker".
+- A Shopify page using that template must exist and be published; note its handle (`hero-showcase`) for
+  `pages['hero-showcase'].url`.
+
+**Section groups (header, footer, announcement)** — groups can't be placed in `<main>`, so the theme needs a demo
+layout (e.g. `layout/theme.header-footer.liquid`, a copy of `theme.liquid` whose header/footer group calls are
+replaced) rendering one marker + one group per variant:
+
+```liquid
+<header class="xo-section-heading xo-demo-hf__heading"><h2 class="xo-section-heading__title"><em>Default</em> header</h2></header>
+{% sections 'demo-header-default-group' %}
+<hr class="xo-demo-hf__divider">
+<header class="xo-section-heading xo-demo-hf__heading"><h2 class="xo-section-heading__title"><em>Editorial</em> header</h2></header>
+{% sections 'demo-header-editorial-group' %}
+```
+
+- Each `demo-header-<x>-group.json` holds the variant with its saved settings; `match: "__header"` picks the header
+  section and skips helpers in the group (`main-predictive-search`). Value = slug of the heading text.
+- Header and footer on ONE page (e.g. `header-footer` with `layout: "theme.header-footer"`): a marker with no fitting
+  section falls back to its first section, so the header field would also list the footers. Either use one page per
+  area (simplest), or give each field a `pick` — with `pick` there is no fallback, markers without a match are
+  skipped: header `"pick": "[id*='__header']"`, footer `"pick": "[id*='__footer']"`.
+- Older demo layouts printed `<p class="xo-demo-hf__label">` — not a marker; change it to the heading above.
+
+**Live wrapper ids** (for `target.match`): group sections render `shopify-section-sections--<n>__<key>`, template
+sections `shopify-section-template--<n>__<key>`. Match on `__<key>` (never the number). Prefer `match` > `selector` >
+`index`.
+
+If a showcase page / layout doesn't exist yet: building it is `build-page` / `design-to-liquid` work — say so, and
+offer to write the schema against the agreed handles so it lights up once the page is published.
+
+Report a table: area → live target `match` → showcase page handle (exists? published?) → markers / values found →
+inline or drawer.
 
 ## 3. Global look controls
 
