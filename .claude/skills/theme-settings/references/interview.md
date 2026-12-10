@@ -1,47 +1,123 @@
-# Interview question bank
+# Interview — grilling the demo panel into a spec
 
-Ask only what the request + audit leave open. 2–4 questions per `AskUserQuestion` round, recommended option first,
-in the user's language. Skip a question when the audit already answers it (state the answer instead).
+The audit (`scripts/audit-theme.mjs`) gathers **facts**; this interview settles **decisions**. Finding facts is the
+agent's job, never the user's: if a question can be answered by reading the theme, the store or a page, read it and
+state the answer instead of asking. What only the user can decide — which areas visitors may change, inline or in the
+drawer, which demo stores to link, what the panel says — is what you ask.
 
-## Scope
-- **Which areas can visitors change?** (multi-select) Header · Footer · Announcement bar · Hero / other home
-  sections · Colors · Corner radius · Fonts · Button style · Dark mode · Show/hide sections · Presets · Links to other
-  demo stores.
+Technique (adapted from mattpocock's `grilling` skill):
 
-## Section swaps (per area)
-- **Showcase page per area**: which page holds the variants (handle) — found in the audit, or to be built? If it
-  doesn't exist: "Build the showcase page first (recommended), or write the schema now against the agreed handle so
-  it works once the page is published?" Never guess a handle silently.
-- **Which variants?** All markers on the page (recommended — new variants appear without schema edits) vs. a fixed
-  list / order (`options` with values).
-- **Labels and thumbnails**: labels from the page headings (recommended) or custom; auto SVG thumbnails (replace with
-  screenshots later) vs. screenshot URLs now vs. none.
+- **Map the decisions as a tree.** Some answers only make sense once another is settled (where the hero button sits
+  depends on whether the hero is swappable at all). Ask a question only when everything it depends on is settled.
+- **Rounds = the current frontier.** Each round asks every open question whose prerequisites are settled — no more.
+  A question that depends on another question still open in this round waits for a later round.
+- **Every question carries a recommended answer**, built from the audit, and is the first option (`(Recommended)`).
+  Phrase it so accepting the recommendation is one click. Use `AskUserQuestion` (≤ 4 questions per call — split a
+  bigger frontier over consecutive calls in the same round), in the user's language.
+- **Show what the recommendation is based on** in the option description ("5 hero sections found: hero, hero-banner…";
+  "home presets start with different keys, so match `__hero_`").
+- **Stop when the frontier is empty**, write the spec, and **wait for the user to confirm it** before writing any file.
 
-## Inline vs drawer
-- **Which fields sit on the section itself (inline) instead of the drawer?** Typical: page-specific swaps (hero,
-  featured block) inline; global ones (header, footer, colors, radius, presets) in the drawer. Inline changes save
-  immediately and survive Reset — say so.
-- **Where** (only when not the field's own section): the section id key (`"__featured"`, recommended), a selector, or
-  an index (fragile). **Corner**: top-right (default) / top-left / bottom-right / bottom-left — pick one that doesn't
-  cover the section's own controls (header cart icons sit top-right).
-- **Button look**: built-in pill (recommended) · theme CSS variables `--xo-ts-inline-*` · own HTML via
-  `<template xo-inline-button>` (all buttons, or named per field).
+When re-running on a theme that already has `.agent-state/THEME-SETTINGS.md`, start from that spec: ask only about
+what the user wants to change plus anything the audit shows is new (a section family or demo store added since).
 
-## Global controls
-- **Corner radius**: expose all theme values (recommended) or a subset; default = current theme setting.
-- **Accent color**: which CSS variable (from audit) and which swatches (brand palette? ask for hex codes; don't invent).
-- **Fonts**: only font stacks the theme already loads (recommended) vs. adding web fonts (extra requests).
+## The decision tree
+
+```
+R1  Scope ─────────────── which areas are swappable · globals · presets & links      (needs: audit only)
+ ├─ R2  per swappable area: variants · inline or drawer · showcase page handle     (needs: area chosen)
+ │   └─ R3  per inline field: section / corner · per area: build the page now?    (needs: inline / page decided)
+ ├─ R2  per global: values / swatches / fonts                                     (needs: global chosen)
+ ├─ R2  presets & links: which stores, labels, new tab, keep path, one-click presets (needs: presets chosen)
+ └─ R2  panel: guard · button label + position · language                          (always, from R1)
+R4  Thumbnails: capture screenshots and draw SVGs (default) · screenshot images · none
+```
+
+Header and footer are **always** in scope (every theme in this family has several header / footer looks); confirm
+their variants in R2, don't ask whether to include them. **Presets & links are always proposed** in R1 (recommended
+on) — linking every preset demo store is the cheapest way for a buyer to see the whole theme.
+
+## R1 — Scope
+
+1. **Which section families may visitors swap?** (multiSelect) Header and footer are pre-selected (stated, not
+   asked). Offer the audit's families that look like real alternatives — several hero sections, several featured /
+   product layouts, popups, announcement bar — each option describing what was found. Recommend the families whose
+   sections already ship on different preset home pages (the hero, usually).
+2. **Which global look controls?** (multiSelect) Only what the audit found a mechanism for: corner radius (body class),
+   color (a `--color-*` var the theme reads), fonts (stacks already loaded), button style, dark mode. Recommend radius.
+3. **Presets & links** (multiSelect, recommended: links to every demo store found): link cards to the other preset
+   demo stores · one-click `preset` buttons that set several fields at once (e.g. "Minimal" = pill header + compact
+   footer + radius none). If the audit found no stores, ask for the URLs in R2.
+
+## R2 — Per decision from R1
+
+Per swappable area (one question each, combine small areas in one call):
+- **Variants**: all markers on the showcase page (recommended when no duplicate of "Store default" exists) or a
+  fixed list. Recommend dropping the variant that equals the store's own section on most presets (the "Default" look
+  duplicates the built-in "Store default" option).
+- **Inline or drawer**: recommend inline for page-specific template sections (hero, featured block), drawer for
+  groups and globals. Say that inline changes save immediately and survive Reset.
+- **Showcase page handle**: the audit lists existing pages / templates. Recommend the existing handle; if none,
+  recommend `<area>` and building the page now (R3).
+
+Globals: radius values = the setting's values (recommended: all, default = current setting) · color swatches (ask
+for hex codes, never invent brand colors) · fonts (only loaded stacks).
+
+Presets & links: one card per store (recommended: all audit stores, labelled with the preset label, current store
+marked automatically) · new tab (recommended: no) · keep the current path (`keep: true`, recommended: yes — the
+buyer stays on the same page type) · preset buttons: names + the values each sets.
+
+Panel: guard (theme setting checkbox — merchant sees it · store domain list — invisible to merchants · always —
+remove before Theme Store submission); recommend the domain list when the audit found the demo stores. Button label
+and position (`bottom-right` recommended). Panel language (default: the store's language).
+
+## R3 — Placement and pages
+
+- **Inline section / corner** per inline field: own target (recommended) or another section key. Corner: recommend
+  **bottom-right** for anything at the top of the page — headers marked absolute / overlay / transparent sit over the
+  first section and swallow clicks on its top corners. Never place on the corner holding the section's own controls.
+- **Target that works on every preset**: when the home presets start with different keys (audit warning), recommend
+  the shared prefix (`match: "__hero_"`); `index` is fragile (header groups differ per preset: mega menus, announcement
+  bar) — offer it only with that warning.
+- **Build missing showcase pages now?** (recommended: yes, via `scripts/scaffold-showcase.mjs`). State the store-side
+  steps the user must do afterwards (create page, handle, assign template, publish).
+
+## R4 — Thumbnails
+
+Recommended: capture each variant on its showcase page and draw a 160×100 SVG wireframe from it
+(`references/thumbnails.md`) — no image weight, consistent look. Alternatives: real screenshots uploaded as files
+(heavier, need hosting), or none (text buttons).
+
+## The spec — write, show, wait
+
+When the frontier is empty, write `.agent-state/THEME-SETTINGS.md` (create `.agent-state/` if missing) and show it.
+Do not write theme files until the user confirms. Template:
+
+```markdown
+# Theme settings panel — spec
+Updated: YYYY-MM-DD · stores: <preset → store list>
+
+## Panel
+- Guard: <theme setting | domains: … | always> · button "<label>" <position> · language <lang>
+
+## Swaps
+| Area | Kind | Showcase page (handle → template) | Variants (value: label) | Placement | Target |
+|------|------|-----------------------------------|-------------------------|-----------|--------|
+| header | group | header → page.header (src page.header.all.json) | editorial: Editorial, … | drawer | match "__header" |
+| hero | template | hero → page.hero (src page.hero.all.json) | banner: Banner, … | inline bottom-right | match "__hero_" |
+
+## Globals
+- Corner radius: none · xs · sm · md · lg (default = theme setting) on <body>
 
 ## Presets & links
-- **Presets** (one click applies several values): names + values per preset.
-- **Other demo stores** (`link` cards): URLs, labels, open in new tab?, keep the current path (`keep: true`)?
+- Links: <label → url> … (new tab: no, keep path: yes)
+- Presets: <name → { field: value }> …
 
-## Placement & behaviour
-- **When to show the panel**: only when a theme setting is on (recommended — add a checkbox in the theme's global
-  settings) · only on a specific store domain (`shop.permanent_domain == '…'`) · always.
-  Always wrap in `{% unless request.design_mode %}` (recommended) so it never runs inside the theme editor.
-- **Button**: label, position (`bottom-right` default · `bottom-left` · `middle-right` · `middle-left` · `top-right` ·
-  `top-left`).
-- **Drawer**: non-blocking (no overlay, page scrolls — recommended for live preview) vs. overlay + scroll lock.
-- **Footer buttons**: labels for Reset / Apply (defaults "Đặt lại" / "Áp dụng" — localise to the store language).
-- **Panel language**: visible labels in which language?
+## Thumbnails
+- <method>; Store default = check-badge sketch
+
+## Store checklist (user)
+- [ ] Page "<handle>" exists, published, template "<template>"
+```
+
+Keep the spec current: later runs edit it instead of re-interviewing.

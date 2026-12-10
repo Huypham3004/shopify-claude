@@ -3,6 +3,20 @@
 Goal: collect facts so every schema entry points at something real. Read files with bounded limits; prefer `grep`
 / `ls` over reading whole files. Paths below follow the XO theme layout (`src/…`); adapt if the theme differs.
 
+**Start with the script** — it covers §1–§4 in one pass and prints the candidates the interview is built from:
+
+```bash
+node .claude/skills/theme-settings/scripts/audit-theme.mjs          # human report
+node .claude/skills/theme-settings/scripts/audit-theme.mjs --json   # for reasoning over details
+```
+
+It reports: runtime + existing install (and its guard) · swappable families (section-name families, header / footer
+`layout` looks, popups, announcement bar) · the first section of every home preset (the inline hero target, with a
+warning when keys differ per preset) · live groups per preset (what an `index` target would have to count) · global
+controls (radius class target, color / font variables, setting ids) · existing showcase pages, demo layouts, demo
+groups and the copy plugin · preset demo stores (`demo-live/stores.json`, `package.json` `theme:serve*`) for link
+cards. Use the greps below to dig into anything it flags, or when the theme doesn't follow the XO layout.
+
 ## 1. Runtime prerequisites
 
 ```bash
@@ -79,8 +93,9 @@ replaced) rendering one marker + one group per variant:
 sections `shopify-section-template--<n>__<key>`. Match on `__<key>` (never the number). Prefer `match` > `selector` >
 `index`.
 
-If a showcase page / layout doesn't exist yet: building it is `build-page` / `design-to-liquid` work — say so, and
-offer to write the schema against the agreed handles so it lights up once the page is published.
+If a showcase page / layout doesn't exist yet, this skill builds it (`showcase-pages.md`, `scripts/scaffold-showcase.mjs`)
+once the spec is confirmed. A page that exists in the store but renders no markers is almost always on the default
+`page` template — `validate-schema.mjs --url` detects it.
 
 Report a table: area → live target `match` → showcase page handle (exists? published?) → markers / values found →
 inline or drawer.

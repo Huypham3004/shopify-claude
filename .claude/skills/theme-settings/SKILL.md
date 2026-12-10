@@ -1,7 +1,7 @@
 ---
 name: theme-settings
-description: "Install and configure the <xo-theme-settings> floating 'try the theme' panel on a Shopify DEMO store: a fixed button opens a drawer where visitors swap header / footer / any section for other designs (read from Liquid showcase pages), change colors, corner radius, fonts, toggle classes, hide sections, apply presets, or jump to other preset demo stores; chosen fields can instead sit as a small inline button on the section itself (xo-popover). Use this skill WHENEVER the user wants a demo customizer / style switcher / 'theme settings panel' / 'bảng tuỳ biến' / 'cho khách thử đổi header footer trên demo' / 'nút cài đặt nổi trên store demo' / 'đổi giao diện section ở demo' / 'link sang các preset demo' / 'nút setting inline trên section' / 'trang showcase hero header footer' — even if they don't name xo-theme-settings. It audits the whole theme first, interviews the user for missing choices, then writes the component, the schema and the layout hook. NOT for Shopify's own theme editor settings (settings_schema.json for merchants) — that is the schema skill."
-argument-hint: "<what visitors should be able to change> (e.g. 'đổi 3 kiểu header, 2 footer, màu chính, bo góc, link sang 2 preset')"
+description: "Install and configure the <xo-theme-settings> floating 'try the theme' panel on a Shopify DEMO store: a fixed button opens a drawer where visitors swap header / footer / any section for other designs (read from Liquid showcase pages), change colors, corner radius, fonts, toggle classes, hide sections, apply presets, or jump to the other preset demo stores; chosen fields can instead sit as a small inline button on the section itself (xo-popover). It audits the whole theme with a script, grills the user round by round (recommended answers, decision tree) into a confirmed spec, GENERATES the showcase pages the swaps read from (heading_<value> page templates, header / footer demo layouts + demo groups), captures each variant and draws its thumbnail, then writes the component, schema and layout hook and verifies them on the store. Use this skill WHENEVER the user wants a demo customizer / style switcher / 'theme settings panel' / 'bảng tuỳ biến' / 'cho khách thử đổi header footer trên demo' / 'nút cài đặt nổi trên store demo' / 'đổi giao diện section ở demo' / 'link sang các preset demo' / 'nút setting inline trên section' / 'tạo trang demo / trang showcase hero header footer' / 'thêm ảnh cho lựa chọn' — even if they don't name xo-theme-settings. NOT for Shopify's own theme editor settings (settings_schema.json for merchants) — that is the schema skill."
+argument-hint: "[what visitors should be able to change] (optional — the interview asks; e.g. 'header, footer, hero inline, bo góc, link sang các preset')"
 ---
 
 # /theme-settings — demo-store customizer (`<xo-theme-settings>`)
@@ -13,10 +13,11 @@ One job: put a working `<xo-theme-settings>` panel on the theme's **demo storefr
 prospective buyer can preview variations live, then Apply or Reset.
 
 The component already exists (bundled in `assets/theme-settings.ts`); this skill does not redesign it. The value
-this skill adds is **correct configuration**: targets that actually match the theme's DOM, showcase pages that
-actually hold the variants (markers + sections the panel can cut out), CSS variables / classes the theme actually
-reads. A schema written from guesses renders a panel whose buttons do nothing — that is the failure mode to avoid,
-and why the audit comes before any writing.
+this skill adds is **correct configuration and the pages behind it**: targets that match the theme's DOM on every
+preset store, showcase pages that actually hold the variants, CSS variables / classes the theme actually reads, and a
+spec the user agreed to. A schema written from guesses renders a panel whose buttons do nothing; a page the store
+never assigned to its showcase template renders no variants — those are the failure modes to avoid, and why the audit
+and the interview come before any writing.
 
 How swaps work (so the audit looks for the right things): each `section-swap` field names a **showcase page**
 (`"page": "{{ pages['hero-showcase'].url }}"`). When the visitor clicks (opens the drawer / an inline button), the
@@ -31,132 +32,117 @@ ask if unclear (default: the store's main language).
 ## When to use / not
 
 - Use: a floating settings / style-switcher panel for the demo store; letting visitors swap header/footer/section
-  designs, colors, radius, fonts; preset cards linking to other demo stores; editing an existing
-  `<xo-theme-settings>` schema.
-- Not: merchant-facing theme settings in the Shopify editor (`settings_schema` → `schema` skill); building the
-  showcase pages / variant sections themselves (`design-to-liquid` / `build-page`); authoring a brand-new web component
-  (`web-components`).
+  designs, colors, radius, fonts; preset cards linking to other demo stores; building the showcase pages those swaps
+  read from; thumbnails for the options; editing an existing `<xo-theme-settings>` schema.
+- Not: merchant-facing theme settings in the Shopify editor (`settings_schema` → `schema` skill); porting a NEW variant
+  section from a design (`design-to-liquid` — this skill stacks sections that already exist); authoring a brand-new
+  web component (`web-components`).
 
 ## Workflow
 
-### 1. Audit the theme first (always, before asking or writing)
+```
+1 Audit (script)  →  2 Interview (rounds → spec, user confirms)  →  3 Showcase pages (generate)
+→  4 Component + schema + hook  →  5 Thumbnails (capture → draw)  →  6 Verify (file, --url, browser)  →  7 Hand off
+```
 
-Read `references/theme-audit.md` and run its checklist. Minimum to know before step 2:
+### 1. Audit the theme (always first)
 
-- How scripts are loaded: the Vite entry `src/main.ts` (the component is imported there explicitly). Are `xo-critical` and
-  `xo-webcomponents` (JS **and** CSS) loaded in `layout/theme.liquid`? The panel needs both (xo-modal, xo-collapse,
-  xo-popover for inline fields).
-- Swappable areas and their **showcase pages**: live wrapper ids (`shopify-section-sections--…__header`,
-  `…template--…__hero_intro` → `match` on the key suffix), page templates laid out as `heading_<value>` + variant,
-  the header/footer demo layout with `.xo-demo-hf__heading` + `demo-*-group`s, and the page handles. Missing pages
-  are a blocker for that field — report them (building pages is `build-page` / `design-to-liquid`).
-- Global look controls the theme already has: corner radius (e.g. `settings.corner_radius` →
-  `xo-border-radius--{none|xs|sm|md|lg}` on **body** or **html** — check `layout/theme.liquid`), color scheme CSS
-  variables (where `--color-*` are emitted, e.g. a `xotiny-theme` snippet), typography variables, button style
-  classes, dark mode attribute.
-- Whether a `<xo-theme-settings>`, `src/theme-settings*.ts` or an `import "./theme-settings-loader"` (or an old eager `import "./theme-settings"` — replace it with the loader) in `src/main.ts` already exists (then you are editing, not
-  installing).
+```bash
+node .claude/skills/theme-settings/scripts/audit-theme.mjs
+```
 
-Summarize what you found to the user in 5–10 lines before asking anything.
+It inventories what the panel could expose — swappable families, header / footer looks, the first section of every
+home preset, live groups, global controls, existing showcase pages and demo layouts, preset demo stores — and warns
+about traps (keys that differ per preset, no copy plugin, no xo-webcomponents). Dig deeper with
+`references/theme-audit.md` where it flags something. If `.agent-state/THEME-SETTINGS.md` exists, read it: you are
+updating an agreed spec, not starting over.
 
-### 2. Interview for what's missing
+Summarize the findings to the user in 5–10 lines before asking anything.
 
-Only ask what the request + audit don't already answer. Use `AskUserQuestion` (2–4 questions per round, offer a
-recommended option first). Typical gaps — see `references/interview.md` for the full question bank:
+### 2. Interview → spec
 
-- Which areas are swappable, which **showcase page** (handle) holds each area's variants, all variants or a fixed
-  list. If a page doesn't exist yet, say so; the schema can target the agreed handle and light up once published.
-- Which fields go **inline** (on the section, saved instantly) vs. in the drawer; inline corner and button look.
-- Which global controls to expose (radius, accent color, font pairing, button style, dark mode, section visibility).
-- Preset demo stores for `link` cards (URLs, open in new tab?, keep current path?).
-- Where/when to show the panel: every page, only on the demo store (guard by a theme setting, by
-  `shop.permanent_domain`, or always), and `{% unless request.design_mode %}`.
-- Button label/position, drawer title, footer button labels, visible-label language.
+Follow `references/interview.md`: decisions as a tree, one round per frontier, every question with a recommended
+answer built from the audit, facts looked up instead of asked. Header and footer are always in scope; presets & links
+(cards to the other demo stores) are always proposed. When the frontier is empty, write
+`.agent-state/THEME-SETTINGS.md` from the template there, show it, and **wait for confirmation** — the spec is what
+every later step (and every later run) builds from. If the user says "you decide", decide from the audit, write the
+spec anyway and state the choices.
 
-Don't invent showcase pages / handles, URLs or brand colors — ask. If the user says "you decide", choose sensibly from the
-audit and state the choices.
+### 3. Build the showcase pages
 
-### 3. Write the files
+For every area whose page is missing (or that the user wants rebuilt), generate it with
+`scripts/scaffold-showcase.mjs` — `references/showcase-pages.md` has both shapes (template sections →
+`page.<area>.all.json` with `heading_<value>` markers; groups → demo layout + demo groups + `page.<area>.all.json`), the
+copy plugin they need, and the **store checklist** (create page, handle, assign template, publish) the user must do —
+pages are store content, the theme cannot create them. Then validate templates
+(`validate-templates.py` if the project has it).
 
-1. **Component (lazy-loaded)**: copy both files directly into the theme's `src/` (not `src/scripts/`, which is
-   auto-imported by `import.meta.glob` and would make the component eager again):
-   - `assets/theme-settings-loader.ts` → `src/theme-settings-loader.ts` (~0.8 KB gzip, the only part in the main bundle);
-   - `assets/theme-settings.ts` → `src/theme-settings.ts` (~17 KB gzip, loaded by the loader via `import()` → Vite
-     makes it a separate chunk).
-   Then import only the loader in **`src/main.ts`**: `import "./theme-settings-loader";` (never also import
-   `./theme-settings` statically, never add the import twice). Skip copies that are already identical/newer. Don't
-   edit the component to fit a schema — the schema adapts to the theme.
-   Why: the panel then costs nothing at page load (Lighthouse/LCP/TBT unaffected); the chunk loads when the visitor
-   hovers/clicks the button, when the browser is idle ~3.5 s after load, or right away if the visitor has applied
-   values saved. It does not load for bots (PSI/GTmetrix) or in the theme editor.
-2. **Schema**: build it per `references/schema-reference.md`. Rules that matter most:
-   - `section-swap.target`: prefer `match` (id suffix like `"__header"`, or a class on `.shopify-section`), then
-     `selector`, `index` last (fragile). Never the numeric part of an id.
-   - `section-swap.page` = `"{{ pages['<handle>'].url }}"`. Omit `options` to offer every marker on the page; list
-     `options` (`{ value, label?, image? }`) only to restrict / reorder / add thumbnails. Values come from the page:
-     `heading_banner` → `banner`, "Editorial header" → `editorial-header`. Header + footer on one page → `pick`.
-     There is no `section` key on options any more (old `?section_id=` schemas must be migrated).
-   - `inline`: `true` (own section) · `"__key"` · `{ section, position, label, button }` — see schema-reference §5.
-     Inline fields don't appear in the drawer and save on change.
-   - Global radius: `{ "type": "select", "id": "radius", "target": "<body|html per audit>", "class": "xo-border-radius--", … }`.
-   - Colors/ranges target the CSS variables the theme actually reads.
-   - Thumbnails (optional for section-swap): inline SVG data URIs (see step 4) via `options` entries keyed by value;
-     keep `image` keys so the user can swap in screenshots later.
-   - Every id unique; preset `values` reference existing ids.
-   - Write ONE schema for the whole theme (home, product, collection…): fields whose target isn't on the current page
-     are hidden automatically and applied values carry across pages. So include page-specific sections (hero, product
-     gallery…) with a `target` that only matches on those pages, not a schema per template.
-3. **Liquid hook**: a small snippet (follow the theme's snippet convention — consult the `snippet` skill) that
-   captures the JSON and outputs `<xo-theme-settings xo-schema="{{ schema_json | strip_newlines | escape }}"
-   xo-preload="idle">` containing the **static button + critical CSS** from `assets/static-button.liquid` (shows
-   instantly without JS, fixed size → no CLS; the component adopts that exact button when it loads),
-   rendered from `layout/theme.liquid` just before `</body>` inside the agreed guard. `| escape` is mandatory —
-   unescaped JSON quotes truncate the attribute. Optional `<template xo-inline-button>` inside the element for custom
-   inline-button HTML. Template: `references/liquid-hook.md`.
+### 4. Write the component, schema and hook
 
-### 4. Thumbnails
+1. **Component (lazy-loaded)**: copy `assets/theme-settings-loader.ts` → `src/theme-settings-loader.ts` and
+   `assets/theme-settings.ts` → `src/theme-settings.ts` (directly in `src/`, not `src/scripts/` — that folder is
+   auto-imported eagerly). Import only the loader in `src/main.ts`: `import "./theme-settings-loader";`. Skip copies
+   that are already identical. Don't edit the component to fit a schema — the schema adapts to the theme.
+   Why: the panel costs nothing at page load; the chunk loads on hover / click, when idle ~3.5 s after load, or at once
+   for a visitor with saved values; never for bots (PSI) or in the theme editor.
+2. **Schema** (`references/schema-reference.md`), straight from the spec:
+   - `section-swap.target`: `match` on a part of the section key that is the same on **every** preset store
+     (`"__header"`, `"__hero_"`), then `selector`; `index` only when the user insists (it shifts with header-group
+     sections). Never the numeric part of an id.
+   - `page` = `"{{ pages['<handle>'].url }}"`; `options` to order, drop the variant that duplicates "Store default",
+     and attach thumbnails (`{ value, label?, image? }`, `"default"` relabels / illustrates the built-in option).
+   - `inline`: `true` · `"__key"` · `{ section?, position, label, button }` — bottom corners for the first section
+     (overlaying headers swallow its top corners).
+   - Globals per the audit (radius `select` with `class: "xo-border-radius--"` on the element the layout uses).
+   - **Presets & links group**: a `link` field with one card per demo store (`label`, `url`, `keep: true` to stay on
+     the same path) and, if agreed, `preset` buttons whose `values` reference existing field ids.
+   - ONE schema for the whole theme — fields whose target is absent are hidden per page.
+3. **Liquid hook** (`references/liquid-hook.md`): snippet capturing the JSON →
+   `<xo-theme-settings xo-schema="{{ … | strip_newlines | escape }}" xo-preload="idle">` with the static button from
+   `assets/static-button.liquid`, rendered before `</body>` inside the agreed guard and `{% unless request.design_mode %}`.
+   Keep Liquid control flow out of the JSON when possible (the file validator can't parse it).
 
-Generate SVG data URIs with `node scripts/thumb.mjs <kind> [...]` (kinds: header-left, header-center,
-header-burger, header-topbar, footer-columns, footer-newsletter, footer-dark, hero-left, hero-split, hero-full,
-grid, image-text, swatch:<hex>, preset:<hex>,<hex>). `--list` prints all kinds; `--json` prints a map. Pick the
-kind closest to each variant's layout so visitors can tell options apart; the user can later replace any `image`
-with a real screenshot URL.
+### 5. Thumbnails
 
-### 5. Validate and verify
+Per `references/thumbnails.md`: capture every variant on its showcase page with the Playwright MCP, look at the
+screenshots, and draw a 160×100 SVG wireframe per variant (start from `scripts/thumb.mjs` kinds; `--list`). "Store
+default" gets the `current:<area>` sketch. Bars, never `<text>`. Re-capture when a variant changes.
 
-- `node scripts/validate-schema.mjs <schema.json|snippet.liquid> --theme src` (add `--placeholders` when the user
-  agreed to build some showcase pages later) — checks structure (same rules as the component: `page` on every
-  section-swap, no obsolete `section` options, `inline` shapes), that the theme has showcase markers (page templates
-  with `heading_*` keys or `.xo-demo-hf__heading`), preset values point to real ids, link URLs are http(s), radius
-  class prefix matches the theme. Fix every error; review warnings.
-- If a dev server / preview is available (playwright MCP or the theme's preview URL), open a page, click the button,
-  try each field once (each swap lists the page's variants with the right labels; each inline button opens its
-  popover and swaps), and confirm no console errors. Also open each showcase page and check every marker is followed
-  by the intended section. If not, say what you couldn't verify.
+### 6. Validate and verify
 
-### 6. Hand off
+- `node scripts/validate-schema.mjs <snippet.liquid> --theme src` — structure + theme cross-check.
+- `node scripts/validate-schema.mjs --url <store or dev URL>/` — the schema the store actually renders: empty
+  `page` values (missing page), and for each field fetches its showcase page and lists the markers found — a page on
+  the default template shows up here as "no markers".
+- Browser (Playwright MCP): open the drawer and every inline button once, pick a variant per field, reload (saved
+  swaps re-apply), Reset; no console errors from the panel. To test a guarded panel on a dev theme, flip the guard
+  temporarily and revert it — never leave a test default behind.
 
-Tell the user: files changed, how to show/hide the panel, which showcase pages must exist / be published (and any
-still missing), that adding a variant = adding a `heading_<value>` + section to the page (no schema edit unless
-`options` is listed), how to replace thumbnails with screenshots, and the behaviour rule (drawer changes preview
-live; **Áp dụng/Apply** saves & closes; **Đặt lại/Reset** restores the original & keeps the drawer open; **X / Esc /
-button** resets & closes; **inline** fields save on change and survive Reset). Requests happen only when the visitor
-clicks (plus on load for a saved swap).
-Mention that theme scripts that only re-init on `shopify:section:load` inside `Shopify.designMode` won't re-init a
-swapped header on the live demo — the panel also fires `xo:dom:load` on the new section; theme scripts should listen to
-it (xo-webcomponents V1.9.29+ already does, re-running `[xo-measure]` / `xo-hover` setup inside the new section).
+### 7. Hand off
+
+Tell the user: files changed; the store checklist still open (pages / templates / publish, per demo store); how the
+panel is shown / hidden; that adding a variant = adding a marker + section on the showcase page **plus** an `options`
+entry when the field lists options; how to swap thumbnails for screenshots; the behaviour rule (drawer previews live;
+**Apply** saves & closes; **Reset** restores & stays open; **X / Esc / button** resets & closes; **inline** fields
+save on change and survive Reset). Mention that theme scripts re-initialising only on `shopify:section:load` inside
+`Shopify.designMode` should also listen to `xo:dom:load` (xo-webcomponents V1.9.29+ does). Update the spec file's
+checklist with what is still open.
 
 ## References
 
 | File | Read when |
 |---|---|
-| `references/theme-audit.md` | Step 1 — what to inspect and how to map theme facts to schema fields |
-| `references/interview.md` | Step 2 — question bank with recommended defaults |
-| `references/schema-reference.md` | Step 3 — every schema key, field type, behaviour, events, API |
-| `references/liquid-hook.md` | Step 3 — snippet + layout templates and guard options |
+| `references/theme-audit.md` | Step 1 — what the audit script covers, manual greps, mapping facts to fields |
+| `references/interview.md` | Step 2 — decision tree, rounds, recommended answers, spec template |
+| `references/showcase-pages.md` | Step 3 — page shapes, scaffold script, copy plugin, store checklist, other areas |
+| `references/schema-reference.md` | Step 4 — every schema key, field type, behaviour, events, API, gotchas |
+| `references/liquid-hook.md` | Step 4 — snippet + layout templates and guard options |
 | `references/example-schema.json` | A complete working schema to adapt (do not paste blindly) |
-| `scripts/thumb.mjs` | Step 4 — SVG thumbnail data URIs |
-| `scripts/validate-schema.mjs` | Step 5 — schema + theme cross-check (showcase markers, inline) |
-| `assets/theme-settings-loader.ts` | Tiny loader imported from `src/main.ts` |
-| `assets/theme-settings.ts` | The component (lazy chunk) |
-| `assets/static-button.liquid` | Static button + critical CSS to paste inside the element |
+| `references/thumbnails.md` | Step 5 — capture each variant, draw the SVG, "Store default" sketch |
+| `scripts/audit-theme.mjs` | Step 1 — theme inventory (`--json` for details) |
+| `scripts/scaffold-showcase.mjs` | Step 3 — generate showcase templates / demo layouts / demo groups |
+| `scripts/thumb.mjs` | Step 5 — SVG wireframe kinds to start from |
+| `scripts/validate-schema.mjs` | Step 6 — file mode + `--url` mode (rendered schema + showcase markers) |
+| `assets/theme-settings-loader.ts` · `assets/theme-settings.ts` | Step 4 — loader (main bundle) + component (lazy chunk) |
+| `assets/static-button.liquid` | Step 4 — static button + critical CSS inside the element |
+| `assets/demo-heading/` | Step 3 — marker section copied into themes that have none |

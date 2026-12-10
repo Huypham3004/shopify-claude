@@ -1,0 +1,22 @@
+{%- comment -%}
+  Demo heading: the marker <xo-theme-settings> reads on a showcase page (section key heading_<value>
+  → option <value>, its heading → option label). A centred section-heading between the stacked variants,
+  with an optional full-width dashed divider above it. Same look as the header / footer demo pages.
+{%- endcomment -%}
+
+{%- comment -%} Showcase pages only: page templates with a suffix (page.hero, page.featured …). {%- endcomment -%}
+{%- if template.name == 'page' and template.suffix != blank -%}
+  {%- if section.settings.divider -%}
+    <style>
+      #shopify-section-{{ section.id }} {
+        margin-top: 6rem;
+        border-top: 0.1rem dashed color-mix(in srgb, rgba(var(--color-foreground)) 25%, transparent);
+      }
+    </style>
+  {%- endif -%}
+  {%- capture content -%}
+    {% render 'section-heading' %}
+  {%- endcapture -%}
+
+  {% render 'section', content: content %}
+{%- endif -%}

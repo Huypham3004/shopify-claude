@@ -6,6 +6,10 @@
  *       --placeholders: missing showcase pages / markers are warnings (user will build them later), not errors
  *   node validate-schema.mjs src/snippets/xo-theme-settings/xo-theme-settings.liquid --theme src
  *       (a .liquid file: the JSON between {%- capture … -%} and {%- endcapture -%} is extracted)
+ *   node validate-schema.mjs --url http://127.0.0.1:9292/ [--theme src]
+ *       (the schema the store actually RENDERS: fetches the page, reads the xo-schema attribute, unescapes it.
+ *        Use this when the snippet has Liquid control flow ({% if %}) the raw-file mode cannot parse, and to
+ *        catch empty "page" values from missing pages.)
  *
  * Structure rules mirror validate() in assets/theme-settings.ts ( section-swap: "page" + optional options / pick;
  * inline shapes ). With --theme, also checks:
@@ -19,15 +23,27 @@ import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join, extname } from 'node:path';
 
 const args = process.argv.slice(2);
-const file = args.find((a) => !a.startsWith('--'));
+const url = args.includes('--url') ? args[args.indexOf('--url') + 1] : null;
+const file = url || args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--theme');
 const theme = args.includes('--theme') ? args[args.indexOf('--theme') + 1] : null;
 if (!file) {
-  console.error('usage: node validate-schema.mjs <schema.json|snippet.liquid> [--theme src]');
+  console.error('usage: node validate-schema.mjs <schema.json|snippet.liquid> [--theme src]  |  --url <storefront page>');
   process.exit(2);
 }
 
-let text = readFileSync(file, 'utf8');
-if (extname(file) === '.liquid') {
+let text;
+if (url) {
+  const html = await (await fetch(url)).text();
+  const m = html.match(/<xo-theme-settings[^>]*\sxo-schema="([^"]*)"/);
+  if (!m) {
+    console.error(`No <xo-theme-settings xo-schema="…"> on ${url} (panel not rendered: guard off, editor, or wrong page).`);
+    process.exit(2);
+  }
+  const ent = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+  text = m[1].replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (s, e) =>
+    e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1)) : ent[e] ?? s);
+} else text = readFileSync(file, 'utf8');
+if (!url && extname(file) === '.liquid') {
   const m = text.match(/{%-?\s*capture\s+\w+\s*-?%}([\s\S]*?){%-?\s*endcapture\s*-?%}/);
   if (!m) {
     console.error('No {% capture %}…{% endcapture %} block with the schema found.');
@@ -177,6 +193,30 @@ if (theme) {
     walk(theme);
     const all = hay.join('\n');
     vars.forEach(([at, v]) => !all.includes(v) && warnings.push(`${at}: ${v} is not used anywhere in ${theme} — the field will change nothing visible`));
+  }
+}
+
+// --url: the showcase pages must really hold markers ( a page on the default page template renders none )
+if (url && isObj(data) && Array.isArray(data.groups)) {
+  const origin = new URL(url).origin;
+  const swaps = data.groups.flatMap((g) => (isObj(g) && Array.isArray(g.fields) ? g.fields : [])).filter((f) => f?.type === 'section-swap');
+  for (const f of swaps) {
+    if (!f.page) {
+      errors.push(`section-swap "${f.id}": "page" rendered empty — the page handle does not exist on this store`);
+      continue;
+    }
+    const html = await (await fetch(origin + f.page)).text().catch(() => '');
+    const values = [
+      ...[...html.matchAll(/id="shopify-section-[^"]*__heading_([\w-]+)"/g)].map((m) => m[1]),
+      ...[...html.matchAll(/class="[^"]*xo-demo-hf__heading[^"]*"[\s\S]*?<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/g)].map((m) =>
+        m[1].replace(/<[^>]+>/g, '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')),
+    ];
+    if (!values.length) errors.push(`section-swap "${f.id}": ${f.page} has no markers — create / publish the page and assign its showcase template ( page.<area>, e.g. "header" in the template picker )`);
+    else {
+      console.log(`info  ${f.id}: ${f.page} → ${values.join(', ')}`);
+      const missing = (f.options || []).map((o) => o.value).filter((v) => v !== 'default' && !values.includes(v));
+      if (missing.length) warnings.push(`section-swap "${f.id}": options not on ${f.page}: ${missing.join(', ')} ( dropped at runtime )`);
+    }
   }
 }
 

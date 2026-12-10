@@ -231,3 +231,13 @@ dimmed with a spinner on the first uncached load).
   search panel) keep stale or missing `--xo-*` values.
 - Inline fields need `xo-popover` / `xo-popover-trigger` / `window.xoPopover` from xo-webcomponents (console error if
   missing).
+- Inline buttons on the first section: absolute / overlay / transparent headers sit over it and swallow clicks on its
+  top corners — use `"inline": { "position": "bottom-right" }` (an object without `section` stays on the field's own
+  target).
+- A target key that differs per preset (`hero_intro` on one store, `hero_banner` on another) makes the field vanish
+  on the other stores. Match the shared part (`"match": "__hero_"`) rather than one key or an `index` (the number of
+  header-group sections — mega menus, announcement bar — differs per preset and shifts every index).
+- `"value": "default"` is reserved for the built-in "Store default" option. A showcase variant identical to the
+  store's own section ("Default hero") reads as a duplicate — leave it out of `options`.
+- Liquid control flow inside the captured JSON (`{% if %}`) breaks the file mode of `validate-schema.mjs`; validate the
+  rendered output with `--url` instead.
